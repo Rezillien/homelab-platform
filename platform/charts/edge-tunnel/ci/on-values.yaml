@@ -1,0 +1,4 @@
+replicaCount: 1
+forwards:
+  - listenPort: 80
+    target: 10.43.0.1:8001

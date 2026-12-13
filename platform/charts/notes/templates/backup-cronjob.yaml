@@ -1,0 +1,168 @@
+{{- if .Values.backup.enabled }}
+# Daily off-site copy of the notes: CouchDB is
+# dumped through its HTTP API (never the raw data directory), restic writes
+# it to S3-compatible object storage, and a healthchecks.io ping marks the
+# day done; a missing ping alerts the Telegram chat.
+#
+#   1. dump   (curl):   _all_dbs, then _all_docs?include_docs=true&attachments=true
+#                       per non-system database, into an emptyDir
+#   2. backup (restic): init the repository once, back up the dump, forget
+#                       to 7 daily / 4 weekly / 3 monthly, prune on Sundays
+#   3. ping   (curl):   only with the ID of the snapshot step 2 made in this
+#                       run (files/ping.sh); without it the job fails instead
+#
+# Steps 2 and 3 are files/backup.sh and files/ping.sh, tested with stubs by
+# files/backup_test.sh. Until the user fills the Secret (runbook
+# backup-restore.md, step 1), a "replace-me" step does nothing; a ping set
+# up before the repository fails the job rather than report a backup.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "notes.fullname" . }}-backup
+  labels:
+    {{- include "notes.labels" . | nindent 4 }}
+data:
+  backup.sh: |
+    {{- .Files.Get "files/backup.sh" | nindent 4 }}
+  ping.sh: |
+    {{- .Files.Get "files/ping.sh" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "notes.fullname" . }}-backup
+  labels:
+    {{- include "notes.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  timeZone: {{ .Values.backup.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            {{- include "notes.backupSelectorLabels" . | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              image: {{ .Values.backup.curlImage | quote }}
+              env:
+                - name: COUCHDB_URL
+                  value: "http://{{ include "notes.fullname" . }}:{{ .Values.service.port }}"
+                - name: ADMIN_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.auth.existingSecret }}
+                      key: {{ .Values.auth.adminUserKey }}
+                - name: ADMIN_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.auth.existingSecret }}
+                      key: {{ .Values.auth.adminPasswordKey }}
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  if grep -q replace-me /backup-secret/restic-repository; then
+                    echo "backup Secret not filled in yet (runbook backup-restore.md, step 1)"; exit 0
+                  fi
+                  # The admin login goes to curl through a config file, never argv.
+                  printf 'user = "%s:%s"\n' "$ADMIN_USER" "$ADMIN_PASSWORD" > /tmp/auth
+                  get() { curl -fsS --max-time 600 -K /tmp/auth "$COUCHDB_URL/$1"; }
+                  dbs=$(get _all_dbs | tr -d '[]"' | tr ',' '\n' | grep -v '^_' || true)
+                  [ -n "$dbs" ] || { echo "no databases to dump"; exit 1; }
+                  for db in $dbs; do
+                    get "$db/_all_docs?include_docs=true&attachments=true" > "/dump/$db.json"
+                    rows=$(grep -o '"total_rows":[0-9]*' "/dump/$db.json" | head -n1 | cut -d: -f2)
+                    echo "$db: $rows documents, $(wc -c < "/dump/$db.json") bytes"
+                    [ -n "$rows" ] || { echo "$db: no total_rows in the dump"; exit 1; }
+                  done
+                  rm /tmp/auth
+              volumeMounts:
+                - { name: dump, mountPath: /dump }
+                - { name: tmp, mountPath: /tmp }
+                - { name: backup-secret, mountPath: /backup-secret, readOnly: true }
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+              securityContext:
+                {{- include "notes.containerSecurityContext" . | nindent 16 }}
+                readOnlyRootFilesystem: true
+            - name: backup
+              image: {{ .Values.backup.resticImage | quote }}
+              env:
+                - { name: RESTIC_REPOSITORY_FILE, value: /backup-secret/restic-repository }
+                - { name: RESTIC_PASSWORD_FILE, value: /backup-secret/restic-password }
+                - { name: RESTIC_CACHE_DIR, value: /cache }
+                - { name: BACKUP_HOST, value: {{ .Values.backup.host | quote }} }
+                - { name: HOME, value: /tmp }
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef: { name: {{ .Values.backup.existingSecret }}, key: s3-access-key }
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef: { name: {{ .Values.backup.existingSecret }}, key: s3-secret-key }
+              command: [/bin/sh, /scripts/backup.sh]
+              volumeMounts:
+                - { name: dump, mountPath: /dump, readOnly: true }
+                - { name: state, mountPath: /state }
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: cache, mountPath: /cache }
+                - { name: tmp, mountPath: /tmp }
+                - { name: backup-secret, mountPath: /backup-secret, readOnly: true }
+              resources:
+                {{- toYaml .Values.backup.resticResources | nindent 16 }}
+              securityContext:
+                {{- include "notes.containerSecurityContext" . | nindent 16 }}
+                readOnlyRootFilesystem: true
+          containers:
+            - name: ping
+              image: {{ .Values.backup.curlImage | quote }}
+              command: [/bin/sh, /scripts/ping.sh]
+              volumeMounts:
+                - { name: backup-secret, mountPath: /backup-secret, readOnly: true }
+                - { name: state, mountPath: /state, readOnly: true }
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+              securityContext:
+                {{- include "notes.containerSecurityContext" . | nindent 16 }}
+                readOnlyRootFilesystem: true
+          volumes:
+            - name: state
+              emptyDir:
+                sizeLimit: 1Mi
+            - name: scripts
+              configMap:
+                name: {{ include "notes.fullname" . }}-backup
+            - name: dump
+              emptyDir:
+                sizeLimit: {{ .Values.backup.dumpSizeLimit }}
+            - name: cache
+              emptyDir:
+                sizeLimit: 1Gi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi
+            - name: backup-secret
+              secret:
+                secretName: {{ required "backup.existingSecret is required" .Values.backup.existingSecret }}
+                items:
+                  - { key: restic-repository, path: restic-repository }
+                  - { key: restic-password, path: restic-password }
+                  - { key: healthchecks-curlrc, path: healthchecks-curlrc }
+{{- end }}

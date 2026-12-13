@@ -1,0 +1,22 @@
+# The kind demo's policy (README, "Demo in kind"). Production gets its
+# policy from the chart's values.
+apiVersion: agentview.homelab.dev/v1alpha1
+kind: AgentViewPolicy
+metadata:
+  name: agent-default
+spec:
+  subject:
+    namespace: agentview
+    name: agentview-client
+  namespaces: [default, kube-system]
+  clusterResources:
+    - group: ""
+      kinds: [Node, Namespace]
+  resources:
+    - group: ""
+      kinds: [Pod, Service, Event, ConfigMap]
+    - group: apps
+      kinds: [Deployment, DaemonSet, ReplicaSet]
+  logs:
+    namespaces: [kube-system]
+    maxLines: 100

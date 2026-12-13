@@ -1,0 +1,9 @@
+apiVersion: v2
+name: notes
+description: >
+  Single-node CouchDB as the backend for Obsidian Self-hosted LiveSync.
+  LAN-only (the plan's websecure entrypoint), data on local-path pinned to
+  worker-1.
+type: application
+version: 0.1.0
+appVersion: "3.5.3"

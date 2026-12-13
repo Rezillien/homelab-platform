@@ -1,0 +1,80 @@
+# AgentView from the in-repo chart charts/agentview/:
+# the agent's read-only view of the cluster, as MCP at
+# https://agentview.home.example.com/mcp. Two layers, both here, both changed
+# only by merge request:
+#   rbac   the ceiling: what the operator's ServiceAccount can read at all
+#   policy the filter: what the agent sees of that (read live per call)
+# The policy's PolicyWithinRBAC condition says when the two drift apart.
+#
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: agentview
+  namespace: agentview
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: ./platform/charts/agentview
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: flux-system
+        namespace: flux-system
+  # Helm never upgrades crds/ by default: a CEL rule added to the CRD would
+  # silently not reach the cluster (as in apps/monitoring).
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled
+  values:
+    image:
+      # Source-addressed (scripts/pins.sh): an MR that changes agentview/
+      # moves this with `scripts/pins.sh update`, and merging deploys it.
+      tag: "src-962776a11e84"
+    ingress:
+      host: agentview.home.example.com
+    policy:
+      namespaces: [dev, gps-tracker, ai, infinimap, flux-system, cert-manager, monitoring, kube-system]
+      clusterResources:
+        - {group: "", kinds: [Node, Namespace, PersistentVolume]}
+        - {group: storage.k8s.io, kinds: [StorageClass]}
+        - {group: cert-manager.io, kinds: [ClusterIssuer]}
+      resources:
+        - {group: "", kinds: [Pod, Service, Event, ConfigMap, PersistentVolumeClaim]}
+        - {group: apps, kinds: [Deployment, StatefulSet, DaemonSet, ReplicaSet]}
+        - {group: batch, kinds: [Job, CronJob]}
+        - {group: networking.k8s.io, kinds: [Ingress]}
+        - {group: helm.toolkit.fluxcd.io, kinds: [HelmRelease]}
+        - {group: kustomize.toolkit.fluxcd.io, kinds: [Kustomization]}
+        - {group: source.toolkit.fluxcd.io, kinds: [GitRepository, HelmRepository, OCIRepository]}
+        - {group: cert-manager.io, kinds: [Certificate, CertificateRequest, Issuer]}
+      expose:
+        - {group: helm.toolkit.fluxcd.io, kind: HelmRelease, paths: [spec.interval]}
+      logs:
+        namespaces: [dev]
+        maxLines: 200
+        maxBytes: 65536
+    rbac:
+      # The same namespaces as the policy: the ceiling follows the filter.
+      namespaces: [dev, gps-tracker, ai, infinimap, flux-system, cert-manager, monitoring, kube-system]
+      namespacedResources:
+        - {apiGroups: [""], resources: [pods, services, events, configmaps, persistentvolumeclaims]}
+        - {apiGroups: [apps], resources: [deployments, statefulsets, daemonsets, replicasets]}
+        - {apiGroups: [batch], resources: [jobs, cronjobs]}
+        - {apiGroups: [networking.k8s.io], resources: [ingresses]}
+        - {apiGroups: [helm.toolkit.fluxcd.io], resources: [helmreleases]}
+        - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations]}
+        - {apiGroups: [source.toolkit.fluxcd.io], resources: [gitrepositories, helmrepositories, ocirepositories]}
+        - {apiGroups: [cert-manager.io], resources: [certificates, certificaterequests, issuers]}
+      clusterResources:
+        - {apiGroups: [""], resources: [nodes, namespaces, persistentvolumes]}
+        - {apiGroups: [storage.k8s.io], resources: [storageclasses]}
+        - {apiGroups: [cert-manager.io], resources: [clusterissuers]}
+      logsNamespaces: [dev]

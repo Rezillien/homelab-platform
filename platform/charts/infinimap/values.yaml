@@ -1,0 +1,131 @@
+image:
+  # Built by CI from infinimap/Dockerfile (build-infinimap). Required: a CI
+  # tag, <short sha> or <yyyymmdd>-<short sha>. Quote it.
+  repository: ghcr.io/rezillien/homelab-platform/infinimap
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# The registry is private: the gitlab-registry Secret in the namespace
+# (scripts/gen-registry-pull-secret.sh ai).
+imagePullSecrets:
+  - name: gitlab-registry
+
+nameOverride: ""
+fullnameOverride: ""
+
+game:
+  # The world's theme, set when deploying. Changing it doesn't touch cells
+  # already found (they're in the snapshot); only new cells follow it.
+  worldTheme: Medieval
+  # About 400 bytes a cell: 200,000 is ~80 MB (see resources).
+  maxCells: 200000
+  queueMax: 30
+  maxWatchers: 500
+  # Pre-generate cells next to discovered ones while the GPU is idle and
+  # someone is watching, so most clicks are instant.
+  prefetch: true
+  # Live settings: written to settings.json in the prompt ConfigMap and
+  # re-read every 10 s, so changing them needs no restart.
+  #
+  # userInput: hints and nicknames. Off for the public: then neither
+  # reaches the map or the model.
+  userInput: true
+  # regionThemes: the first visitor inside a cell may type its theme. Its
+  # own switch, apart from userInput: the themes are the heart of the game
+  # and stay on in public; turn this off if they're abused.
+  regionThemes: true
+  # The GPU budget: model calls (clicks, pre-generation, retries) per
+  # rolling hour; 0 = no cap. Pre-generation pauses with 20% left, so
+  # clicks keep the rest; past it the page says "the map is resting".
+  # 300 a hour is about 6 min of GPU time.
+  cellsPerHour: 300
+  # Seconds the clicker has to pick an option before the map picks.
+  choiceSeconds: 30
+  # Per client address (see trustedHops): clicks waiting or being chosen;
+  # clicks a minute and open streams (0 = no limit).
+  perIP:
+    pending: 2
+    clicksPerMinute: 10
+    streams: 4
+  # Start-up setting: proxies in front of the app that add to
+  # X-Forwarded-For, so the per-IP limits see the real client. 1 for the
+  # LAN ingress (the cluster's Traefik); 2 once the public path (the edge,
+  # then the cluster's Traefik) is in front too. 2 is right for both: the
+  # LAN path just writes a shorter header.
+  trustedHops: 1
+
+# The prompt, mounted from a ConfigMap and re-read every 10 s: an edit
+# reaches the game within about a minute, without a restart, so the world
+# stays. Empty values use the built-in prompt (infinimap/internal/gen,
+# gen.Default). The app adds the palette at {{PALETTE}} (or at the end) and
+# the compact-JSON rule itself.
+prompt:
+  # The system message: the model's role and rules.
+  system: ""
+  # What one cell is at each depth, world first; deeper maps reuse the
+  # last line.
+  scale: []
+
+# The word filter for what visitors type (themes; hints and nicknames when
+# userInput is on): internal/moderate has a built-in English and Polish list,
+# and these entries add to it, live (blocked.txt in the prompt ConfigMap).
+# "word" blocks the word only, "stem*" any word starting with it, "*part*"
+# anywhere, even inside other words (careful: "*cunt*" blocks Scunthorpe).
+moderation:
+  blockedWords: []
+
+# The world is saved here every minute (when it changed) and on shutdown,
+# and loaded on start, so a restart or a deploy keeps it. No off-cluster
+# backup. Disabled: the world lives only in memory.
+persistence:
+  enabled: true
+  storageClassName: local-path
+  # gzipped JSON: about 60 bytes a cell, so even 200,000 cells fit in 20 MB.
+  size: 1Gi
+
+llm:
+  url: http://llama-server:8080
+
+service:
+  port: 80
+
+# LAN-only: *.home.example.com is the LAN Traefik's wildcard.
+ingress:
+  enabled: true
+  host: infinimap.home.example.com
+  ingressClassName: traefik
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+
+# A second Ingress for the internet: plain HTTP on Traefik's
+# `public` entrypoint, which only the edge tunnel reaches (TLS ends on the
+# edge). Set the entrypoint annotation in the HelmRelease, e.g.
+#   traefik.ingress.kubernetes.io/router.entrypoints: public
+publicIngress:
+  enabled: false
+  host: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  # The snapshot volume is written as this group.
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# The world is the memory: the cap of 200,000 cells is ~80 MB, plus the
+# event streams. GOMEMLIMIT keeps the Go heap under the limit.
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

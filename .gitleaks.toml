@@ -1,0 +1,18 @@
+# Gitleaks' default rules, plus the secret this repo has leaked
+# before (WireGuard keys). Read by the pre-commit hook, `make check`
+# and the CI job secrets-gitleaks.
+title = "homelab"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "wireguard-private-key"
+description = "WireGuard private key (wg-quick PrivateKey or RouterOS private-key)"
+regex = '''(?i)private-?key\s*=\s*"?([A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=)'''
+secretGroup = 1
+keywords = ["privatekey", "private-key"]
+
+[[allowlists]]
+description = "Public keys are meant to be committed"
+paths = ['''\.pub$''']

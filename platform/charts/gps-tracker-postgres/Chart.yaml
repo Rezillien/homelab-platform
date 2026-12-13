@@ -1,0 +1,9 @@
+apiVersion: v2
+name: gps-tracker-postgres
+description: >
+  Single-instance Postgres for the gps-tracker app stack (v2's Postgres
+  data model). Uses the cluster's default StorageClass (local-path on k3s)
+  until a planned change moves it onto the TrueNAS-backed truenas-iscsi class.
+type: application
+version: 0.1.0
+appVersion: "16"

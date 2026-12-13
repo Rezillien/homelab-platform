@@ -1,0 +1,38 @@
+# A static local volume for the files disk on worker-1 (VM 101 scsi2,
+# ext4, mounted at /srv/files). No provisioner: this one PV is the whole class,
+# and it is pre-bound to files/files-data (the charts/files chart, release
+# "files") so nothing else can claim it.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-files
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: files
+spec:
+  capacity:
+    storage: 300Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  # Retain: deleting the claim never wipes personal files.
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-files
+  claimRef:
+    namespace: files
+    name: files-data
+  local:
+    path: /srv/files
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - worker-1

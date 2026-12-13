@@ -1,0 +1,6 @@
+# Cluster-scoped storage for personal files.
+# The disk behind it is added and mounted by hand first:
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - local-files.yaml

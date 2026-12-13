@@ -1,0 +1,11 @@
+# node-exporter's namespace. Its pods use the host network, so
+# NetworkPolicies don't apply to them; Prometheus reaches them on the node
+# addresses (port 9100, allowed in monitoring's policy). Baseline's default
+# deny is still here for anything else that ever lands in this namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring-node
+resources:
+  - namespace.yaml
+components:
+  - ../baseline

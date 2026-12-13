@@ -1,0 +1,7 @@
+# Every namespace starts here: deny all traffic, allow DNS, default requests
+# and limits. The including kustomization sets the namespace.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - networkpolicy.yaml
+  - limitrange.yaml

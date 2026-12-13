@@ -1,0 +1,9 @@
+apiVersion: v2
+name: agentview
+description: >
+  AgentView: the AI agent's read-only,
+  policy-filtered view of the cluster. A Kubernetes operator that is also
+  an MCP server. Design: docs/agentview.md.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,10 @@
+{
+  "name": "LoraScanner",
+  "version": "0.1.0",
+  "description": "Active-poll LoRa device discovery (encrypted, SX1262/RadioLib) shared by the gps-tracker firmware boards (T-Beam Supreme, Cardputer Adv)",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "dependencies": {
+    "jgromes/RadioLib": "^7.2.1"
+  }
+}

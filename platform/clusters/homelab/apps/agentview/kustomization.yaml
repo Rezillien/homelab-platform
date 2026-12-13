@@ -1,0 +1,10 @@
+# AgentView: the namespace and its policies are in
+# infra/namespaces/agentview.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - agentview.yaml
+  # The image pull Secret (scripts/gen-registry-pull-secret.sh agentview).
+  # Until it's generated this build fails, so the MR can't go green (and
+  # get merged) without it.
+  - gitlab-registry.secret.example.yaml

@@ -1,0 +1,7 @@
+# Public tunnel. The namespace and its NetworkPolicies come from
+# infra/namespaces/edge-tunnel.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - helmrelease.yaml
+  - wireguard.secret.example.yaml

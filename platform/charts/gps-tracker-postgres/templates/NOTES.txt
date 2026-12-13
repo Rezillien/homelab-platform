@@ -1,0 +1,8 @@
+gps-tracker-postgres deployed as {{ include "gps-tracker-postgres.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+Connection string for in-cluster clients:
+  postgres://{{ .Values.auth.username }}:<password>@{{ include "gps-tracker-postgres.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/{{ .Values.auth.database }}
+
+Storage: {{ if .Values.persistence.storageClassName }}{{ .Values.persistence.storageClassName }}{{ else }}cluster default (local-path on this k3s cluster){{ end }}.
+This is NOT durable against node/disk loss until a planned change moves it to the
+truenas-iscsi StorageClass — treat data here as disposable until then.

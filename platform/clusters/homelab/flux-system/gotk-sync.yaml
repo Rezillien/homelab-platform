@@ -1,0 +1,34 @@
+# Flux syncs itself and everything under platform/clusters/homelab from main.
+# SSH over 443 (altssh.gitlab.com): DMZ-cluster egress allows 80/443 only.
+# The flux-system Secret holds a read-only GitLab deploy key
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: flux-system
+  namespace: flux-system
+spec:
+  interval: 1m0s
+  # Only what the cluster needs: manifests and charts. App source, Terraform,
+  # firmware and docs never reach the cluster.
+  ignore: |
+    /*
+    !/platform/
+  ref:
+    branch: main
+  secretRef:
+    name: flux-system
+  url: ssh://git@github.com/Rezillien/homelab-platform.git
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux-system
+  namespace: flux-system
+spec:
+  interval: 10m0s
+  path: ./platform/clusters/homelab
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system

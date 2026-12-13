@@ -1,0 +1,897 @@
+:root {
+  --text: #6b6375;
+  --text-h: #08060d;
+  --bg: #fff;
+  --border: #e5e4e7;
+  --accent: #aa3bff;
+  color-scheme: light dark;
+  font: 16px/145% system-ui, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #9ca3af;
+    --text-h: #f3f4f6;
+    --bg: #16171d;
+    --border: #2e303a;
+    --accent: #c084fc;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* The [hidden] attribute is how admin.ts/main.ts etc. toggle panels
+   (loginPanel.hidden = ..., dashboard.hidden = ...), but any selector below
+   that sets its own `display` (e.g. #dashboard, .centered-app) would
+   otherwise win over the browser's default `[hidden] { display: none }` --
+   author-origin CSS always beats the user-agent stylesheet regardless of
+   specificity or source order. This reasserts it so `hidden` always hides,
+   no matter what other display rules target the same element. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+}
+
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+#topbar h1 {
+  font-size: 18px;
+  margin: 0;
+  color: var(--text-h);
+  flex: 1;
+}
+
+#nav-links {
+  display: flex;
+  gap: 12px;
+}
+
+.nav-link {
+  font-size: 13px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.nav-link:hover {
+  text-decoration: underline;
+}
+
+/* Same look as .nav-link, but a real <button> -- team.html's board toggle
+   switches views within the page rather than following an href. */
+.nav-link-btn {
+  font-size: 13px;
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.nav-link-btn:hover {
+  text-decoration: underline;
+}
+
+.status {
+  font-size: 13px;
+  font-family: ui-monospace, Consolas, monospace;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.status-connecting {
+  color: #a16207;
+}
+
+.status-open {
+  color: #15803d;
+  border-color: #15803d;
+}
+
+.status-closed {
+  color: #b91c1c;
+  border-color: #b91c1c;
+}
+
+#map {
+  flex: 1;
+  min-height: 0;
+}
+
+/* index.html: locatoon claimed-territory legend above the map, shown only
+   while locatoon is the active game mode (see main.ts). */
+#locatoon-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.locatoon-legend-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+#hint {
+  margin: 0;
+  padding: 6px 16px;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
+
+.tracker-marker,
+.drawable-marker {
+  font-size: 22px;
+  line-height: 1;
+  text-align: center;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
+}
+
+.tracker-marker {
+  cursor: pointer; /* clicking a pin triggers a test shot from that tracker -- see main.ts */
+}
+
+/* board.html: locatoon territory & powers panel, shown above the tracker
+   table only while locatoon is the active game mode (see board.ts). */
+
+#locatoon-admin-panel {
+  padding: 12px 16px 0;
+}
+
+#locatoon-admin-panel h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--text-h);
+}
+
+#locatoon-admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+#locatoon-admin-table th,
+#locatoon-admin-table td {
+  text-align: left;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+#locatoon-admin-table th {
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.locatoon-admin-team-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* board.html */
+
+#board-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 16px;
+}
+
+#board {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+#board th,
+#board td {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+#board th {
+  color: var(--text-h);
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+
+#board button {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#board button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.fire-status {
+  margin-left: 8px;
+  font-size: 12px;
+}
+
+#empty-hint {
+  padding: 16px 12px;
+  font-size: 14px;
+}
+
+/* fog.html */
+
+#fog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 8px;
+}
+
+#reset-fog {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#fog-count {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+}
+
+/* Pulsing outline on a tracker's pin while it's in fog-of-war drawing mode
+   -- see TrackerLayer.setDrawing(). */
+.tracker-marker-drawing {
+  filter: drop-shadow(0 0 4px #e74c3c) drop-shadow(0 0 4px #e74c3c);
+}
+
+/* admin.html buzz panel */
+
+#buzz-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#buzz-label {
+  font-size: 14px;
+}
+
+#buzz-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.buzz-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px 4px 10px;
+  font-size: 13px;
+}
+
+.buzz-item button {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.buzz-item button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#buzz-empty-hint {
+  font-size: 14px;
+}
+
+/* Shared: /admin login, /join -- a centered card over an otherwise empty
+   viewport. */
+
+.centered-app {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 16px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.auth-card h1,
+.auth-card h2 {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 18px;
+}
+
+.auth-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-card input {
+  padding: 8px 10px;
+  font-size: 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+}
+
+.auth-card button {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.auth-error {
+  margin: 0;
+  font-size: 13px;
+  color: #dc2626;
+}
+
+/* admin.html dashboard */
+
+#dashboard {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.admin-section h2,
+.admin-section h3 {
+  margin: 0 0 10px;
+  color: var(--text-h);
+}
+
+.game-meta {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.inline-form input,
+.inline-form select {
+  padding: 6px 10px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+}
+
+.inline-form button,
+#game-actions button {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.inline-form button.secondary,
+#game-actions button.secondary,
+.team-card button.secondary {
+  background: transparent;
+  color: var(--text-h);
+  border: 1px solid var(--border);
+}
+
+#game-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+#team-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.team-card {
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.team-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-card-header strong {
+  color: var(--text-h);
+  flex: 1;
+}
+
+.team-role {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.team-color-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.team-role-select {
+  padding: 4px 8px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+}
+
+.team-qr-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-qr-row canvas {
+  border-radius: 4px;
+}
+
+.team-join-link {
+  font-size: 11px;
+  color: var(--accent);
+  word-break: break-all;
+}
+
+.team-tracker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.team-tracker-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-family: ui-monospace, Consolas, monospace;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 4px 2px 8px;
+}
+
+.team-assign-row {
+  display: flex;
+  gap: 6px;
+}
+
+/* team.html */
+
+#mode-root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#hotcold-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  padding: 16px;
+}
+
+.signal-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3vw;
+  height: 30vw;
+  max-height: 160px;
+}
+
+.signal-bar {
+  width: 10vw;
+  max-width: 44px;
+  background: var(--border);
+  border-radius: 3px;
+  transition:
+    background-color 0.2s ease,
+    opacity 0.2s ease;
+  opacity: 0.5;
+}
+
+.signal-bar.active {
+  opacity: 1;
+}
+
+.signal-bar:nth-child(1) {
+  height: 20%;
+}
+
+.signal-bar:nth-child(2) {
+  height: 40%;
+}
+
+.signal-bar:nth-child(3) {
+  height: 60%;
+}
+
+.signal-bar:nth-child(4) {
+  height: 80%;
+}
+
+.signal-bar:nth-child(5) {
+  height: 100%;
+}
+
+#hotcold-label {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+#hotcold-distance {
+  font-size: 14px;
+  color: var(--text);
+}
+
+/* team.html: thermo mode */
+
+#thermo-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  padding: 16px;
+}
+
+#thermo-clock {
+  font-size: 15vw;
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--text-h);
+  line-height: 1;
+}
+
+#thermo-result {
+  font-size: 14px;
+  color: var(--text);
+  min-height: 1.2em;
+}
+
+#thermo-range-input {
+  width: 100%;
+  max-width: 320px;
+  padding: 8px 10px;
+  font-size: 14px;
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+}
+
+#thermo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.thermo-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 84px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text-h);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.thermo-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.thermo-btn-label {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.thermo-btn-result {
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 1em;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.thermo-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.thermo-btn.in-range {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #fff;
+}
+
+.thermo-btn.out-range {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+/* team.html: locatoon mode */
+
+#locatoon-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#locatoon-map-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#locatoon-panel #map {
+  cursor: default;
+}
+
+/* Set on #map while the laser is armed, waiting for the player to tap
+   where to aim -- a crosshair reads more "you're about to fire something"
+   than the default pointer. */
+#map.locatoon-aiming {
+  cursor: crosshair;
+}
+
+#locatoon-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--border);
+}
+
+#locatoon-status-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+#locatoon-buttons {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.locatoon-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text-h);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.locatoon-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.locatoon-btn-label {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.locatoon-btn-result {
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 1em;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+/* Laser armed, waiting for a map tap -- same accent treatment as thermo's
+   "Stop thermometer" running state. */
+.locatoon-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.locatoon-btn.in-range {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #fff;
+}
+
+.locatoon-btn.out-range {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+/* team.html: locatoon board view -- toggled in place of #locatoon-map-view
+   by the topbar's "Board" button (see team.ts's showBoard). */
+
+#locatoon-board-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+#locatoon-board-view h2 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text-h);
+}
+
+#locatoon-board-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.locatoon-board-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.locatoon-board-name {
+  flex: 1;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.locatoon-board-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.locatoon-board-pct {
+  font-size: 12px;
+  color: var(--text);
+  min-width: 3em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

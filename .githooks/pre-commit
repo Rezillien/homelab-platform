@@ -1,0 +1,12 @@
+#!/bin/sh
+# Enable once per clone: git config core.hooksPath .githooks
+# No plaintext Secret under platform/clusters/, and no secret anywhere
+# in the staged diff. A missing gitleaks blocks the commit rather than
+# skipping the scan; install it per the runbook.
+top="$(git rev-parse --show-toplevel)"
+"$top/scripts/check-sops.sh" --staged || exit 1
+command -v gitleaks >/dev/null 2>&1 || {
+  echo "pre-commit: gitleaks not installed" >&2
+  exit 1
+}
+exec gitleaks git --pre-commit --staged --redact --no-banner --config "$top/.gitleaks.toml" "$top"

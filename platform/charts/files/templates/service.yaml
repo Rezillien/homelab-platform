@@ -1,0 +1,17 @@
+# ServiceLB publishes the port on the node IPs. Only HOME reaches DMZ-cluster
+# on 445 (DMZ-dev gets 6443/80/443 only, and the WAN has no port forwards).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "files.fullname" . }}
+  labels:
+    {{- include "files.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "files.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: smb
+      port: {{ .Values.service.port }}
+      targetPort: smb
+      protocol: TCP

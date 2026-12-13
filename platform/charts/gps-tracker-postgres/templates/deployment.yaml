@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gps-tracker-postgres.fullname" . }}
+  labels:
+    {{- include "gps-tracker-postgres.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # Single instance backed by a ReadWriteOnce PVC — Recreate avoids two
+  # postgres processes ever fighting over the same data directory during a
+  # rollout, same reasoning as charts/claude-agent's Deployment.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "gps-tracker-postgres.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "gps-tracker-postgres.labels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: postgres
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: {{ .Values.auth.username | quote }}
+            - name: POSTGRES_DB
+              value: {{ .Values.auth.database | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gps-tracker-postgres.secretName" . }}
+                  key: {{ .Values.auth.existingSecretPasswordKey }}
+            # Postgres refuses to initdb straight into a volume root that
+            # already has lost+found-style entries on some CSI drivers; a
+            # subdirectory sidesteps that regardless of provisioner.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", {{ .Values.auth.username | quote }}]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", {{ .Values.auth.username | quote }}]
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "gps-tracker-postgres.fullname" . }}-data
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

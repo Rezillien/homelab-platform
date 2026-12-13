@@ -1,0 +1,9 @@
+apiVersion: v2
+name: gps-tracker-redis
+description: >
+  Redis for the gps-tracker app stack's v2 live-state + pub/sub layer.
+  Purely rebuildable state (per the infra architecture doc) — no
+  persistent volume, no auth by default since it's cluster-internal only.
+type: application
+version: 0.1.0
+appVersion: "7"

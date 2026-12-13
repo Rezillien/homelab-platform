@@ -1,0 +1,42 @@
+# Allows on top of baseline's default deny:
+#
+#   Traefik   -> agentview :8080   (https://agentview.home.example.com/mcp)
+#   agentview -> API server        (TokenReview, SSAR, get and list)
+#
+# The API Service's ClusterIP and the server's node address are both listed,
+# since the policy may see either side of the DNAT (as in monitoring's).
+# Nothing else: the operator talks to the API server and nobody but Traefik
+# talks to it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agentview
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: agentview
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.43.0.1/32
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 10.20.10.254/32
+      ports:
+        - protocol: TCP
+          port: 6443

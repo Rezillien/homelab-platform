@@ -1,0 +1,57 @@
+image:
+  repository: dockurr/samba
+  tag: "4.23.10"
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+# The one Samba account. Files on disk are owned by uid/gid below, so they
+# match the ownership set on /srv/files on the node.
+user:
+  name: rezilli
+  uid: 1000
+  gid: 1000
+
+auth:
+  # Required. A Secret in the release namespace (sops-encrypted in
+  # platform/clusters/homelab/apps/files/). The password can't contain ':'
+  # or line breaks.
+  existingSecret: samba-credentials
+  passwordKey: password
+
+share:
+  name: files
+  readOnly: false
+
+persistence:
+  # Pre-bound to the static "files" PV (infra/storage/local-files.yaml).
+  storageClassName: local-files
+  volumeName: files
+  size: 300Gi
+
+service:
+  type: LoadBalancer
+  port: 445
+
+networkPolicy:
+  enabled: true
+  # Sources allowed to reach tcp/445. Depending on how ServiceLB forwards,
+  # the pod sees the HOME client, a node IP, or the svclb pod (allowed
+  # separately below). Verify which, then drop the rest (README).
+  allowedCIDRs:
+    - 10.20.88.0/24    # HOME
+    - 10.20.10.253/32  # worker-1
+    - 10.20.10.254/32  # control-1
+  allowServiceLB: true
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

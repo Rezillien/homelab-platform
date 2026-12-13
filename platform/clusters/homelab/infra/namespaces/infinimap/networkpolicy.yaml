@@ -1,0 +1,39 @@
+# Allows on top of baseline's default deny:
+#
+#   Traefik   -> infinimap :8080   (the LAN host and, through the tunnel's
+#                                   public entrypoint, map.kazior.dev)
+#   infinimap -> llama-server :8080 in `ai` (which allows it back, see
+#                                   infra/namespaces/ai)
+#
+# Nothing else: a compromised game pod reaches the model and DNS only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: infinimap
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: infinimap
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ai
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: llama-server
+      ports:
+        - protocol: TCP
+          port: 8080

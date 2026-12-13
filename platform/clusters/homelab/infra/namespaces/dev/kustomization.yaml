@@ -1,0 +1,9 @@
+# The dev Namespace (restricted), the dev-agent ServiceAccount and its admin
+# binding come from infra/dev-agent; this adds the policies.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dev
+resources:
+  - networkpolicy.yaml
+components:
+  - ../baseline

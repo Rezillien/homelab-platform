@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gps-tracker-mosquitto.fullname" . }}
+  labels:
+    {{- include "gps-tracker-mosquitto.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "gps-tracker-mosquitto.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: mqtt
+      port: {{ .Values.service.port }}
+      targetPort: mqtt

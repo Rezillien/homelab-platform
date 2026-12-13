@@ -1,0 +1,11 @@
+# Privileged: the plugin mounts hostPath volumes (the kubelet's device-plugin
+# socket directory, /var/run/cdi), which baseline and restricted reject. The
+# chart's own container still drops all capabilities and can't escalate.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nvidia-device-plugin
+  labels:
+    homelab/exposure: internal
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce-version: latest

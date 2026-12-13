@@ -1,0 +1,73 @@
+{{- if gt (int .Values.replicaCount) 1 -}}
+{{- fail "replicaCount must be 0 or 1: two clients with one WireGuard key fight over the peer" -}}
+{{- end -}}
+{{- if and (eq (int .Values.replicaCount) 1) (not .Values.forwards) -}}
+{{- fail "forwards must not be empty when replicaCount is 1" -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "edge-tunnel.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # Recreate, so the old client is gone before the new one uses the same key.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "edge-tunnel.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "edge-tunnel.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ (include (print $.Template.BasePath "/configmap.yaml") . | fromYaml).data | toYaml | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        # Liveness only. Readiness tied to the handshake would mark the `apps`
+        # Flux Kustomization unhealthy whenever the edge is down. The probe is a
+        # TCP check on the health port, which wireproxy opens only once
+        # WireGuard is up, so a startup that hangs without exiting gets
+        # restarted. It never fetches the endpoint: /metrics dumps the device
+        # state.
+        - name: wireproxy
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["--config", "/etc/wireproxy/config", "--info", ":{{ .Values.healthPort }}"]
+          ports:
+            - name: health
+              containerPort: {{ .Values.healthPort }}
+              protocol: TCP
+          livenessProbe:
+            tcpSocket:
+              port: health
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            failureThreshold: 3
+          volumeMounts:
+            - name: config
+              mountPath: /etc/wireproxy/config
+              subPath: config
+              readOnly: true
+            - name: wireguard
+              mountPath: /etc/wireproxy/wg.conf
+              subPath: wg.conf
+              readOnly: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}-config
+        - name: wireguard
+          secret:
+            secretName: {{ .Values.wireguardSecret }}
+            # Group-readable: the container runs as non-root, in the fsGroup.
+            defaultMode: 0440

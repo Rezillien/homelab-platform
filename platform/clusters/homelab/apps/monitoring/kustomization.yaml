@@ -1,0 +1,21 @@
+# Monitoring in the cluster. An external edge probe with
+# Gatus, and Prometheus with Grafana. The namespace and its NetworkPolicies
+# come from infra/namespaces/monitoring.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - edge-probe.yaml
+  - healthchecks.secret.example.yaml
+  - kube-prometheus-stack.yaml
+  - grafana-admin.secret.example.yaml
+# Grafana's sidecar loads every ConfigMap labelled grafana_dashboard=1.
+# Edit dashboards in Grafana, export the JSON, and commit it here.
+configMapGenerator:
+  - name: dashboard-homelab-overview
+    files:
+      - dashboards/homelab-overview.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

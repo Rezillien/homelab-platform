@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "llm-demo.fullname" . }}
+  labels:
+    {{- include "llm-demo.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "llm-demo.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "llm-demo.selectorLabels" . | nindent 8 }}
+        # Lets this pod reach llama-server (infra/namespaces/ai).
+        homelab/llm-client: "true"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: llm-demo
+          image: "{{ .Values.image.repository }}:{{ required "image.tag is required: a CI tag (<short sha> or <yyyymmdd>-<short sha>)" .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: LLM_URL
+              value: {{ .Values.llm.url | quote }}
+            - name: PARALLEL
+              value: {{ .Values.llm.parallel | quote }}
+            - name: MAX_TOKENS
+              value: {{ .Values.llm.maxTokens | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+          # The demo's own health; the page shows the model's state.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}

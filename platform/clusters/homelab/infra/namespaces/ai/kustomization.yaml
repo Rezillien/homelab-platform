@@ -1,0 +1,10 @@
+# The GPU model server and the apps that use it. LAN-only.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ai
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - rbac.yaml
+components:
+  - ../baseline

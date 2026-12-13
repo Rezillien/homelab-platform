@@ -1,0 +1,8 @@
+apiVersion: v2
+name: edge-tunnel
+description: >
+  Userspace WireGuard client (wireproxy) that dials out to the edge VM and
+  forwards only the listed ports into the cluster.
+type: application
+version: 0.1.1
+appVersion: "1.1.3"

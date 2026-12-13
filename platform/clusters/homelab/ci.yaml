@@ -1,0 +1,24 @@
+# CI runners. Its own Kustomization so a broken runner (an expired
+# token, a crashlooping pod) never blocks infra-config or apps: nothing
+# depends on it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ci
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infra
+  interval: 10m
+  retryInterval: 2m
+  path: ./platform/clusters/homelab/ci
+  prune: true
+  wait: true
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age

@@ -1,0 +1,30 @@
+# llama-server with Qwen3.5-9B on the GPU, from the in-repo chart
+# charts/llama-server/. Clients in this namespace reach
+# http://llama-server:8080 (OpenAI-compatible /v1) if they carry the
+# homelab/llm-client=true label. To change the model, change model.* in an
+# MR ().
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: llama-server
+  namespace: ai
+spec:
+  interval: 30m
+  # The first install downloads 5.7 GB before the pod is ready.
+  timeout: 30m
+  chart:
+    spec:
+      chart: ./platform/charts/llama-server
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: flux-system
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled

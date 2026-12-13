@@ -1,0 +1,3 @@
+/*
+AgentView, part of the homelab repo. See docs/agentview.md.
+*/

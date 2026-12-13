@@ -1,0 +1,81 @@
+replicaCount: 1
+
+image:
+  # Built by CI from `apps/gps-tracker/server/Dockerfile`.
+  repository: ghcr.io/rezillien/homelab-platform/gps-tracker-server
+  # Required: a CI tag, <short sha> or <yyyymmdd>-<short sha>. Quote it (a
+  # short sha can be all digits). Never :latest (it moves); sha tags are never
+  # rebuilt, so IfNotPresent is safe.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# The registry is private. gitlab-registry is a sops-encrypted
+# dockerconfigjson Secret made from a read_registry deploy token
+# (scripts/gen-registry-pull-secret.sh).
+imagePullSecrets:
+  - name: gitlab-registry
+
+nameOverride: ""
+# gps-tracker-frontend's nginx.conf has `proxy_pass http://backend:8080`
+# baked in at image build time (see charts/gps-tracker-frontend's values.yaml
+# comment) — this chart's Service name must be exactly "backend" for that
+# to resolve, in whatever namespace the two charts share.
+fullnameOverride: "backend"
+
+service:
+  port: 8080
+
+# Mirrors docker-compose.yml's `backend` service env block.
+config:
+  port: 8080
+  mqttBrokerURL: "tcp://gps-tracker-mosquitto.gps-tracker.svc.cluster.local:1883"
+  historyDbPath: /data/history.db
+  gameDbPath: /data/game.db
+
+auth:
+  # Plaintext stopgap, same pattern as the other charts here — pass via
+  # --set, never commit a real value. Use existingSecret once a planned change
+  # (sops+age) lands.
+  adminPassword: ""
+  sessionSecret: ""
+  existingSecret: ""
+  existingSecretAdminPasswordKey: "admin-password"
+  existingSecretSessionSecretKey: "session-secret"
+
+  # Only needed once charts/gps-tracker-mosquitto's auth.allowAnonymous is
+  # false, or the ingest HTTP fallback is ever exposed beyond the LAN
+  # (mirrors docker-compose.prod.yml). Blank is fine for the LAN-only,
+  # anonymous-MQTT setup the k3s rollout targets.
+  mqttUsername: ""
+  mqttPassword: ""
+  ingestToken: ""
+
+persistence:
+  # history.db / game.db are SQLite files — this is the *current* v1 app's
+  # actual persistence model (docker-compose.yml), not the v2 Postgres
+  # target (see charts/gps-tracker-postgres/README.md).
+  # local-path is fine here for the same reason docker-compose's bind mount
+  # was: single-node, single-file state, nothing this chart changes about
+  # its durability.
+  storageClassName: ""
+  size: 2Gi
+  accessMode: ReadWriteOnce
+
+# Restricted Pod Security: the gps-tracker namespace enforces it.
+# uid/gid 10001: the image's USER 10001:10001; fsGroup makes the /data PVC writable.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

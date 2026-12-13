@@ -1,0 +1,52 @@
+image:
+  # Built by CI from llm-demo/Dockerfile (build-llm-demo). Required: a CI
+  # tag, <short sha> or <yyyymmdd>-<short sha>. Quote it.
+  repository: registry.example.com/llm-demo
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# The registry is private: a kubernetes.io/dockerconfigjson Secret in the
+# release's namespace (scripts/gen-registry-pull-secret.sh ai).
+imagePullSecrets:
+  - name: gitlab-registry
+
+nameOverride: ""
+fullnameOverride: ""
+
+# The model server, and how many requests it decodes at once (its
+# --parallel). The demo queues the rest for up to 20 s, then says busy.
+llm:
+  url: http://llama-server:8080
+  parallel: 1
+  maxTokens: 1200
+
+service:
+  port: 80
+
+# LAN-only: *.home.example.com is the LAN Traefik's wildcard.
+ingress:
+  enabled: true
+  host: llm-demo.home.example.com
+  ingressClassName: traefik
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    memory: 64Mi

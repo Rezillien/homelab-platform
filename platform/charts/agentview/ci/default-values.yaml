@@ -1,0 +1,20 @@
+image:
+  tag: "src-000000000000"
+ingress:
+  host: agentview.example.test
+policy:
+  namespaces: [dev]
+  resources:
+    - group: ""
+      kinds: [Pod]
+  logs:
+    namespaces: [dev]
+rbac:
+  namespaces: [dev]
+  namespacedResources:
+    - apiGroups: [""]
+      resources: [pods]
+  clusterResources:
+    - apiGroups: [""]
+      resources: [nodes]
+  logsNamespaces: [dev]

@@ -1,0 +1,87 @@
+# Default deny, then: DNS for everyone; the runner manager may reach the
+# Kubernetes API (to run job pods) and the internet; job pods may reach only
+# the internet. Nothing may reach the LAN, MGMT, other namespaces or the API
+# from a job. Nothing needs ingress (no session server, no metrics scrape).
+# The router only lets DMZ-cluster out on 80/443, so those are the only ports.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: gitlab-runner
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: gitlab-runner
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-internet
+  namespace: gitlab-runner
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+---
+# Only the manager pod (app=gitlab-runner, set by the chart). Job pods carry
+# homelab/role=ci-job instead and don't match. The API Service's ClusterIP
+# and the server's node address are both listed, since the policy may see
+# either side of the DNAT.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: manager-to-apiserver
+  namespace: gitlab-runner
+spec:
+  podSelector:
+    matchLabels:
+      app: gitlab-runner
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.43.0.1/32
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 10.20.10.254/32
+      ports:
+        - protocol: TCP
+          port: 6443

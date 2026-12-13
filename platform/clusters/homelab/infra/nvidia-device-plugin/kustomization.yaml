@@ -1,0 +1,14 @@
+# NVIDIA device plugin: advertises the RTX 2070 Super on
+# worker-1 as nvidia.com/gpu.
+#
+# No RuntimeClass here: k3s ships its own `nvidia` RuntimeClass once it
+# finds the NVIDIA container runtime, and a second definition
+# from Flux would fight it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nvidia-device-plugin
+resources:
+  - namespace.yaml
+  - release.yaml
+components:
+  - ../namespaces/baseline

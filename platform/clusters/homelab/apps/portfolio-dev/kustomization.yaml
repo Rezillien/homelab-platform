@@ -1,0 +1,7 @@
+# The portfolio site on the LAN, deployed by Flux: https://portfolio.home.example.com
+# Production is the edge VM, which runs its own pinned tag.
+# The pull secret gitlab-registry in dev is still made by hand (charts/portfolio/README.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - helmrelease.yaml

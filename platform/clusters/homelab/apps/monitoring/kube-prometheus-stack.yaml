@@ -1,0 +1,281 @@
+# Metrics and dashboards: Prometheus, Grafana, the
+# operator, kube-state-metrics and node-exporter from kube-prometheus-stack.
+#
+#
+# What this first slice covers, and what it leaves for later:
+#   - scrapes: both k3s nodes (node-exporter, kubelet/cAdvisor), the API
+#     server, CoreDNS, kube-state-metrics and Traefik (per-service requests);
+#   - an availability SLO with multi-window burn-rate alerts for Infinimap,
+#     the public service in the cluster (from Traefik's metrics);
+#   - Grafana on https://grafana.home.example.com, HOME only (lan-only
+#     middleware on websecure), admin password from grafana-admin.secret.yaml;
+#   - not yet: the edge VM over wg0, Proxmox push, Postgres, backup freshness
+#     and app metrics (the GPS server has no /metrics), Alertmanager routing.
+# The alerts below show in Grafana/Prometheus until then.
+#
+# Cluster-scoped objects this brings (applied when the user merges): the
+# monitoring.coreos.com CRDs and the ClusterRoles of the operator, Prometheus,
+# kube-state-metrics, node-exporter and Grafana's sidecars (read-only).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: kube-prometheus-stack
+  namespace: monitoring
+spec:
+  interval: 12h
+  url: oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
+  ref:
+    tag: 94.5.0
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-prometheus-stack
+  namespace: monitoring
+spec:
+  interval: 30m
+  timeout: 10m
+  chartRef:
+    kind: OCIRepository
+    name: kube-prometheus-stack
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled
+  values:
+    # Short release names keep the objects readable: kps-prometheus, kps-grafana…
+    fullnameOverride: kps
+    crds:
+      enabled: true
+
+    # k3s runs the scheduler, controller manager, etcd and kube-proxy inside
+    # the k3s binary without metrics endpoints: their scrapes and rules would
+    # only ever fire "target down".
+    kubeControllerManager:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeEtcd:
+      enabled: false
+    kubeProxy:
+      enabled: false
+    defaultRules:
+      create: true
+      rules:
+        etcd: false
+        kubeControllerManager: false
+        kubeSchedulerAlerting: false
+        kubeSchedulerRecording: false
+        kubeProxy: false
+        windows: false
+
+    # Alert routing is (Telegram, like Gatus). Until then the alerts
+    # are visible in Grafana (Alerting → Alert rules) and in Prometheus.
+    alertmanager:
+      enabled: false
+
+    prometheusOperator:
+      # The PrometheusRule admission webhook needs a cert job and an
+      # apiserver → monitoring ingress path; rules are linted in CI instead.
+      admissionWebhooks:
+        enabled: false
+      tls:
+        enabled: false
+      nodeSelector:
+        kubernetes.io/hostname: worker-1
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+
+    kube-state-metrics:
+      nodeSelector:
+        kubernetes.io/hostname: worker-1
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+
+    # node-exporter needs the host's network, PID namespace and root
+    # filesystem, which Pod Security "baseline" forbids. It runs alone in
+    # monitoring-node (privileged), so monitoring itself stays baseline.
+    prometheus-node-exporter:
+      namespaceOverride: monitoring-node
+      # Also on control-1 (CriticalAddonsOnly:NoExecute).
+      tolerations:
+        - operator: Exists
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 64Mi
+
+    prometheus:
+      prometheusSpec:
+        scrapeInterval: 30s
+        evaluationInterval: 30s
+        retention: 10d
+        retentionSize: 15GB
+        # The TSDB lives on worker-1's local-path disk (the storage node).
+        nodeSelector:
+          kubernetes.io/hostname: worker-1
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: local-path
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 20Gi
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            memory: 2Gi
+      # Traefik (k3s's bundled chart) has no metrics Service: scrape its pods.
+      additionalPodMonitors:
+        - name: traefik
+          namespaceSelector:
+            matchNames: [kube-system]
+          selector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+          podMetricsEndpoints:
+            - port: metrics
+              path: /metrics
+
+    # Availability SLO for Infinimap (map.kazior.dev, the public service in the
+    # cluster): 99.5 % of requests over 30 days don't fail with a 5xx.
+    # Measured at the cluster's Traefik, so the edge VM and the tunnel are
+    # Gatus's job, not this SLO's. A 429 (its rate limit) is not an
+    # error. Multi-window burn rates (Google SRE workbook, chapter 5):
+    #   page   14.4x over 1h and 5m   (2 % of the budget in an hour)
+    #   page    6x   over 6h and 30m  (5 % in six hours)
+    #   ticket  1x   over 3d and 6h   (10 % in three days)
+    additionalPrometheusRulesMap:
+      slo-infinimap:
+        groups:
+          - name: slo-infinimap-recording
+            rules:
+              - record: slo:infinimap_errors:ratio_rate5m
+                expr: |-
+                  sum(rate(traefik_service_requests_total{service=~"infinimap-.*",code=~"5.."}[5m]))
+                  /
+                  sum(rate(traefik_service_requests_total{service=~"infinimap-.*"}[5m]))
+              - record: slo:infinimap_errors:ratio_rate30m
+                expr: |-
+                  sum(rate(traefik_service_requests_total{service=~"infinimap-.*",code=~"5.."}[30m]))
+                  /
+                  sum(rate(traefik_service_requests_total{service=~"infinimap-.*"}[30m]))
+              - record: slo:infinimap_errors:ratio_rate1h
+                expr: |-
+                  sum(rate(traefik_service_requests_total{service=~"infinimap-.*",code=~"5.."}[1h]))
+                  /
+                  sum(rate(traefik_service_requests_total{service=~"infinimap-.*"}[1h]))
+              - record: slo:infinimap_errors:ratio_rate6h
+                expr: |-
+                  sum(rate(traefik_service_requests_total{service=~"infinimap-.*",code=~"5.."}[6h]))
+                  /
+                  sum(rate(traefik_service_requests_total{service=~"infinimap-.*"}[6h]))
+              - record: slo:infinimap_errors:ratio_rate3d
+                expr: |-
+                  sum(rate(traefik_service_requests_total{service=~"infinimap-.*",code=~"5.."}[3d]))
+                  /
+                  sum(rate(traefik_service_requests_total{service=~"infinimap-.*"}[3d]))
+              - record: slo:infinimap_errors:ratio_rate30d
+                expr: |-
+                  sum(increase(traefik_service_requests_total{service=~"infinimap-.*",code=~"5.."}[30d]))
+                  /
+                  sum(increase(traefik_service_requests_total{service=~"infinimap-.*"}[30d]))
+              # 1 = the whole budget left, 0 = spent, below 0 = SLO missed.
+              - record: slo:infinimap_error_budget:remaining
+                expr: 1 - (slo:infinimap_errors:ratio_rate30d / 0.005)
+          - name: slo-infinimap-alerts
+            rules:
+              - alert: InfinimapErrorBudgetFastBurn
+                expr: |-
+                  (slo:infinimap_errors:ratio_rate1h > 14.4 * 0.005 and slo:infinimap_errors:ratio_rate5m > 14.4 * 0.005)
+                  or
+                  (slo:infinimap_errors:ratio_rate6h > 6 * 0.005 and slo:infinimap_errors:ratio_rate30m > 6 * 0.005)
+                labels:
+                  severity: critical
+                  slo: infinimap-availability
+                annotations:
+                  summary: Infinimap is burning its error budget fast
+                  description: >-
+                    More than 2 % of the 30-day error budget per hour (or 5 % per
+                    six hours) is going to 5xx responses.
+              - alert: InfinimapErrorBudgetSlowBurn
+                expr: |-
+                  slo:infinimap_errors:ratio_rate3d > 0.005 and slo:infinimap_errors:ratio_rate6h > 0.005
+                labels:
+                  severity: warning
+                  slo: infinimap-availability
+                annotations:
+                  summary: Infinimap is spending its error budget faster than it refills
+                  description: >-
+                    The 5xx ratio has been above the 0.5 % budget for three days.
+
+
+    grafana:
+      admin:
+        existingSecret: grafana-admin
+        userKey: admin-user
+        passwordKey: admin-password
+      nodeSelector:
+        kubernetes.io/hostname: worker-1
+      # Dashboards and datasources come from git (sidecars); nothing to keep.
+      persistence:
+        enabled: false
+      testFramework:
+        enabled: false
+      ingress:
+        enabled: true
+        ingressClassName: traefik
+        annotations:
+          # LAN-only: never "public" (scripts/check-public-ingress.sh).
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+          traefik.ingress.kubernetes.io/router.tls: "true"
+        hosts:
+          - grafana.home.example.com
+        # No secretName: Traefik serves its *.home.example.com wildcard.
+        tls:
+          - hosts:
+              - grafana.home.example.com
+      grafana.ini:
+        server:
+          root_url: https://grafana.home.example.com
+        analytics:
+          reporting_enabled: false
+          check_for_updates: false
+          check_for_plugin_updates: false
+        users:
+          allow_sign_up: false
+        auth.anonymous:
+          enabled: false
+      sidecar:
+        dashboards:
+          # Dashboards from ConfigMaps labelled grafana_dashboard=1 in this
+          # namespace (dashboards/ here, and the chart's defaults).
+          searchNamespace: monitoring
+      resources:
+        requests:
+          cpu: 20m
+          memory: 128Mi
+        limits:
+          memory: 512Mi

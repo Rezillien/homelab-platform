@@ -1,0 +1,12 @@
+gps-tracker-server deployed as {{ include "gps-tracker-server.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+In-cluster address: http://{{ include "gps-tracker-server.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+
+{{- if eq .Values.image.repository "REPLACE_ME/gps-tracker-server" }}
+
+WARNING: image.repository is still the placeholder value. This chart has
+no real image to run yet — see README.md (recovering
+gps-tracker-server's source, which is only reachable via a broken git
+submodule link in this repo today) before this Deployment can actually
+come up.
+{{- end }}

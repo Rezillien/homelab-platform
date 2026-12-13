@@ -1,0 +1,4 @@
+# The backup CronJob and its NetworkPolicy.
+backup:
+  enabled: true
+  existingSecret: notes-backup

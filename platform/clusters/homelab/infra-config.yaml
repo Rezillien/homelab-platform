@@ -1,0 +1,25 @@
+# Configuration that needs CRDs installed by infra (cert-manager issuers and
+# certificates, Traefik TLS settings). Kept separate so a missing CRD can't
+# block infra itself, and apps don't wait on certificate issuance.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infra
+  interval: 10m
+  retryInterval: 2m
+  path: ./platform/clusters/homelab/infra-config
+  prune: true
+  wait: true
+  # Covers a first certificate issuance (DNS-01 propagation can take minutes).
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age

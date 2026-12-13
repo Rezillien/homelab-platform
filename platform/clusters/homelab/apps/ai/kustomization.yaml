@@ -1,0 +1,9 @@
+# The `ai` namespace's workloads; the namespace and its policies are in
+# infra/namespaces/ai.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - llama-server.yaml
+  - llm-demo.yaml
+  # The demo's image pull Secret (scripts/gen-registry-pull-secret.sh ai).
+  - gitlab-registry.secret.example.yaml

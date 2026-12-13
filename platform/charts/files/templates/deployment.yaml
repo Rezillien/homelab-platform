@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "files.fullname" . }}
+  labels:
+    {{- include "files.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "files.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "files.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ (include (print $.Template.BasePath "/configmap.yaml") . | fromYaml).data | toYaml | sha256sum }}
+    spec:
+      # smbd runs as root and switches to the authenticated user per
+      # connection, so this needs the baseline Pod Security level. The PV's
+      # node affinity pins the pod to worker-1.
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: samba
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: smb
+              containerPort: 445
+          env:
+            - name: USER
+              value: {{ .Values.user.name | quote }}
+            - name: UID
+              value: {{ .Values.user.uid | quote }}
+            - name: GID
+              value: {{ .Values.user.gid | quote }}
+          volumeMounts:
+            - name: data
+              mountPath: /shared
+            - name: config
+              mountPath: /etc/samba/smb.conf
+              subPath: smb.conf
+              readOnly: true
+            # The image reads the password from this file instead of PASS.
+            - name: credentials
+              mountPath: /run/secrets/pass
+              subPath: {{ .Values.auth.passwordKey }}
+              readOnly: true
+            # passdb is rebuilt from the Secret on every start.
+            - name: state
+              mountPath: /var/lib/samba
+          readinessProbe:
+            tcpSocket:
+              port: smb
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: smb
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "files.fullname" . }}-data
+        - name: config
+          configMap:
+            name: {{ include "files.fullname" . }}
+        - name: credentials
+          secret:
+            secretName: {{ required "auth.existingSecret is required" .Values.auth.existingSecret }}
+        - name: state
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,8 @@
+gps-tracker-redis deployed as {{ include "gps-tracker-redis.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+In-cluster address: {{ include "gps-tracker-redis.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+Auth: {{ if .Values.auth.enabled }}enabled{{ else }}disabled (ClusterIP-only, cluster-internal trust){{ end }}
+
+No persistent volume — this Redis holds only rebuildable live state
+(session TTLs, pub/sub). A pod restart is expected to lose data; nothing
+should treat it as durable.

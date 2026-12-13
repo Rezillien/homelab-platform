@@ -1,0 +1,4 @@
+AgentView serves MCP at https://{{ .Values.ingress.host }}/mcp to tokens minted for
+the "{{ .Values.audience }}" audience (scripts/agentview-token.sh).
+Check the policy: kubectl get agentviewpolicy {{ .Values.policyName }}
+

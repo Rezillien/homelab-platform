@@ -1,0 +1,94 @@
+# Infinimap (dev name), from the in-repo chart
+# charts/infinimap/: on the internet at https://map.kazior.dev (through the
+# edge and the tunnel) and on the LAN at
+# https://infinimap.home.example.com. One world for both.
+# The world lives in the pod's memory and is saved to the infinimap-world
+# PVC every minute and on shutdown, so an upgrade or a restart keeps it.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: infinimap
+  namespace: infinimap
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: ./platform/charts/infinimap
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: flux-system
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled
+  values:
+    image:
+      # Source-addressed (scripts/pins.sh): an MR that changes the app
+      # moves this with `scripts/pins.sh update`, and merging deploys it.
+      tag: "src-e88f993a198f"
+    game:
+      worldTheme: Medieval
+      # Public mode. Live settings (no restart): see
+      # charts/infinimap/values.yaml. Hints and nicknames are off; typed
+      # region themes stay on (the user's call, 2026-11-30): set
+      # regionThemes: false here if they're abused.
+      userInput: false
+      regionThemes: true
+      choiceSeconds: 30
+      # 600 model calls an hour, about 12 min of GPU time (2026-11-30).
+      cellsPerHour: 600
+      perIP:
+        pending: 2
+        # 8x the launch value (2026-11-30); the edge allows 2 POSTs per
+        # click (click + choice), see edge-infra/ansible/group_vars/edge.yml.
+        clicksPerMinute: 80
+        streams: 4
+      # The edge's Traefik, then the cluster's: X-Forwarded-For's second
+      # entry from the right is the visitor (the LAN path's shorter header
+      # works too). Start-up setting.
+      trustedHops: 2
+    # llama-server stays in `ai` (internal); this namespace may reach it
+    # (infra/namespaces/infinimap and ai's NetworkPolicies).
+    llm:
+      url: http://llama-server.ai.svc.cluster.local:8080
+    # The internet route, through the tunnel. Allowed by
+    # scripts/check-public-ingress.sh; the namespace is labelled
+    # homelab/exposure: public.
+    publicIngress:
+      enabled: true
+      host: map.kazior.dev
+      annotations:
+        traefik.ingress.kubernetes.io/router.entrypoints: public
+    # More blocked words for typed themes, on top of the built-in list
+    # (charts/infinimap/values.yaml explains word / stem* / *part*). Live:
+    # merge and it applies within about a minute, no restart.
+    moderation:
+      blockedWords: []
+    # The prompt. Edit it here and merge: the game picks it up within about
+    # a minute, without a restart, so the world stays. The app adds the
+    # palette at {{PALETTE}} and the compact-JSON rule itself.
+    prompt:
+      system: |
+        You are the cartographer of an endless map that players explore one cell at a time.
+        For the empty cell N, propose 3 to 5 different things that could be there.
+        - Each name is ONE plain, common word, like a label on a map: Forest, River, Farm, Village, Mill, Road, Hill, Tavern, Well.
+        - Fit the world theme, the region and the neighbours: terrain continues (Forest next to Forest is fine), so do roads, rivers and coasts.
+        - Inside a place, propose its parts (inside a town: buildings and streets; inside a building: rooms and objects).
+        - Pick one fitting emoji.
+        - Pick the colour by what the thing is made of or looks like:
+          {{PALETTE}}
+        - Give each option a weight from 1 (unusual) to 10 (very likely here).
+        - A player's hint is a wish, not an order: follow it if it fits the theme.
+      # What one cell is at each depth, world first.
+      scale:
+        - "This is the world map: one cell is a whole area (about a kilometre). Fill it with terrain, settlements, roads, rivers and landmarks, never single rooms or objects."
+        - "This map is the inside of one world cell: one cell is a place within it (a building, a street, a grove, a field)."
+        - "This map is the inside of a place: one cell is a part of it (a room, a stall, a corner, a yard)."
+        - "This map is the inside of a part: one cell is a thing in it (furniture, an object, a creature, a feature)."
+        - "This map is the inside of a thing: one cell is a small detail of it."

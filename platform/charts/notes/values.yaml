@@ -1,0 +1,106 @@
+image:
+  repository: couchdb
+  tag: "3.5.3"
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+auth:
+  # Required. A Secret in the release namespace (sops-encrypted in
+  # platform/clusters/homelab/apps/notes/). No plaintext option on purpose.
+  existingSecret: couchdb-credentials
+  adminUserKey: admin-user
+  adminPasswordKey: admin-password
+  # The CouchDB user Obsidian logs in with, so the admin login never sits on
+  # a phone. Use a hex password: the setup Job puts it into JSON unescaped.
+  livesyncUserKey: livesync-user
+  livesyncPasswordKey: livesync-password
+
+# Database the LiveSync plugin syncs into.
+database: obsidian
+
+# CouchDB settings LiveSync needs (rendered into local.d/10-livesync.ini).
+couchdb:
+  maxDocumentSize: 50000000
+  maxHttpRequestSize: 4294967296
+  corsOrigins:
+    - app://obsidian.md          # Obsidian desktop
+    - capacitor://localhost      # Obsidian mobile (iOS and Android)
+    - http://localhost           # the plugin's local test origin
+
+setup:
+  # post-install/post-upgrade hook that creates the LiveSync user and database.
+  enabled: true
+  image:
+    repository: curlimages/curl
+    tag: "8.22.0"
+    pullPolicy: IfNotPresent
+
+persistence:
+  # local-path's nodePathMap lists only worker-1, so this lands on its data disk.
+  storageClassName: local-path
+  size: 10Gi
+  accessMode: ReadWriteOnce
+
+service:
+  port: 5984
+
+ingress:
+  enabled: true
+  className: traefik
+  host: notes.home.example.com
+  # LAN-only. Never "public" for this chart.
+  entrypoints: websecure
+  # Empty: Traefik serves its default *.home.example.com wildcard cert.
+  tlsSecretName: ""
+
+networkPolicy:
+  enabled: true
+  # Where the ingress controller runs; only it may reach CouchDB.
+  ingressController:
+    namespace: kube-system
+    podLabels:
+      app.kubernetes.io/name: traefik
+
+# Daily off-site copy: CouchDB dump -> restic -> S3-compatible
+# object storage, then a healthchecks.io ping.
+backup:
+  enabled: false
+  # Keys: restic-repository (s3:https://<endpoint>/<bucket>/notes),
+  # restic-password, s3-access-key, s3-secret-key, healthchecks-curlrc
+  # (url = "https://hc-ping.com/<uuid>"). "replace-me" values make every step
+  # a no-op.
+  existingSecret: ""
+  schedule: "17 3 * * *"
+  timeZone: Europe/Warsaw
+  # restic's --host: snapshots stay one series whatever pod runs them.
+  host: notes
+  # Digest-pinned (multi-arch index). Check the releases before bumping.
+  resticImage: docker.io/restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76
+  curlImage: docker.io/curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+  dumpSizeLimit: 2Gi
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+  resticResources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 512Mi
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+nodeSelector:
+  homelab/storage: local
+tolerations: []
+affinity: {}

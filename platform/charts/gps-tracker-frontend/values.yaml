@@ -1,0 +1,61 @@
+replicaCount: 1
+
+image:
+  # Built by CI from `apps/gps-tracker/frontend/Dockerfile`.
+  repository: ghcr.io/rezillien/homelab-platform/gps-tracker-frontend
+  # Required: a CI tag, <short sha> or <yyyymmdd>-<short sha>. Quote it (a
+  # short sha can be all digits). Never :latest (it moves); sha tags are never
+  # rebuilt, so IfNotPresent is safe.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# The registry is private. gitlab-registry is a sops-encrypted
+# dockerconfigjson Secret made from a read_registry deploy token
+# (scripts/gen-registry-pull-secret.sh).
+imagePullSecrets:
+  - name: gitlab-registry
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  port: 80
+
+# Documentation only — this chart doesn't inject these into the container
+# (the frontend image's nginx config, wherever it ends up, owns its own
+# backend upstream, same as docker-compose.yml's frontend service reaching
+# `backend:8080` by container name). Recorded here so whoever builds/wires
+# that image knows the in-cluster equivalent.
+backend:
+  serviceName: gps-tracker-server
+  servicePort: 8080
+
+ingress:
+  enabled: true
+  # Empty = no host restriction, path-based routing off the k3s node's own
+  # IP — matches the plan's "reachable at http://10.20.88.183/... from
+  # the LAN, no public DNS yet" scope. Set a real host once task
+  # 021/gps-tracker-INFRA-ARCHITECTURE.md's edge/DNS phase lands.
+  host: ""
+  path: /
+  pathType: Prefix
+  ingressClassName: traefik
+  annotations: {}
+
+# Restricted Pod Security: the gps-tracker namespace enforces it.
+# uid/gid 101: nginx-unprivileged's nginx user.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  runAsGroup: 101
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
