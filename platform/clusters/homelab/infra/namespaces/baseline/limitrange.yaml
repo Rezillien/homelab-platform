@@ -1,0 +1,14 @@
+# Defaults for containers that don't set their own. No default CPU limit:
+# it only throttles, and the memory limit is what protects the node.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      default:
+        memory: 512Mi

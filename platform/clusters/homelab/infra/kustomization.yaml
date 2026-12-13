@@ -1,0 +1,10 @@
+# One line per directory under infra/. Added by its own task:
+#   storage (057), nvidia-device-plugin (086).
+# Objects that need these components' CRDs go in ../infra-config instead.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cert-manager
+  - dev-agent
+  - namespaces
+  - nvidia-device-plugin

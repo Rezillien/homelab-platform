@@ -1,0 +1,83 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gps-tracker-mosquitto.fullname" . }}
+  labels:
+    {{- include "gps-tracker-mosquitto.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  {{- if .Values.persistence.enabled }}
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "gps-tracker-mosquitto.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "gps-tracker-mosquitto.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ (include (print $.Template.BasePath "/configmap.yaml") . | fromYaml).data | toYaml | sha256sum }}
+    spec:
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: mosquitto
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Ubuntu's AppArmor package ships a `mosquitto` profile that attaches
+          # to /usr/sbin/mosquitto, inside containers too. It only allows
+          # config under /etc/mosquitto, so the image's default
+          # /mosquitto/config path is denied.
+          args: ["/usr/sbin/mosquitto", "-c", "/etc/mosquitto/mosquitto.conf"]
+          ports:
+            - name: mqtt
+              containerPort: 1883
+          volumeMounts:
+            - name: config
+              mountPath: /etc/mosquitto/mosquitto.conf
+              subPath: mosquitto.conf
+              readOnly: true
+            {{- if not .Values.auth.allowAnonymous }}
+            - name: passwd
+              mountPath: /etc/mosquitto/passwd
+              subPath: passwd
+              readOnly: true
+            {{- end }}
+            {{- if .Values.persistence.enabled }}
+            - name: data
+              mountPath: /mosquitto/data
+            {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "gps-tracker-mosquitto.fullname" . }}-config
+        {{- if not .Values.auth.allowAnonymous }}
+        - name: passwd
+          secret:
+            secretName: {{ include "gps-tracker-mosquitto.passwdSecretName" . }}
+            # Group-readable: mosquitto runs as non-root, in the fsGroup.
+            defaultMode: 0440
+        {{- end }}
+        {{- if .Values.persistence.enabled }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "gps-tracker-mosquitto.fullname" . }}-data
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

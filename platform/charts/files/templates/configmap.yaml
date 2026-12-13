@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "files.fullname" . }}
+  labels:
+    {{- include "files.labels" . | nindent 4 }}
+data:
+  # Mounted as /etc/samba/smb.conf. dockurr/samba uses a provided config as-is
+  # and only creates the user (USER/UID/GID env, password from the Secret).
+  smb.conf: |
+    [global]
+       server string = {{ include "files.fullname" . }}
+       workgroup = WORKGROUP
+       security = user
+       server role = standalone server
+       server min protocol = SMB3
+       map to guest = never
+       restrict anonymous = 2
+       # No NetBIOS: clients connect over tcp/445 only.
+       disable netbios = yes
+       smb ports = 445
+       load printers = no
+       printing = bsd
+       printcap name = /dev/null
+       disable spoolss = yes
+       log level = 1
+       # The image's default config turns these on; keep them off on a personal share.
+       wide links = no
+       follow symlinks = no
+       # macOS and iOS Files app compatibility.
+       vfs objects = catia fruit streams_xattr
+       fruit:metadata = stream
+       fruit:encoding = native
+       ea support = yes
+       unix charset = UTF-8
+
+    [{{ .Values.share.name }}]
+       path = /shared
+       valid users = {{ .Values.user.name }}
+       read only = {{ ternary "yes" "no" .Values.share.readOnly }}
+       browseable = yes
+       create mask = 0644
+       directory mask = 0755

@@ -1,0 +1,68 @@
+# Every 5 minutes: fetch https://kazior.dev from home, and if it answers,
+# ping the "edge from home" check at healthchecks.io. When the pings stop,
+# healthchecks.io alerts Telegram. That catches what the edge can't see in
+# itself: its public address, the provider's firewall or routing. It also
+# goes quiet when the home internet or the cluster is down, which the
+# runbook tells apart.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: edge-probe
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: edge-probe
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 90
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: edge-probe
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            runAsGroup: 101
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: probe
+              image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+              command: ["/bin/sh", "-c"]
+              # The ping URL is the credential: curl reads it from a config
+              # file, never from the command line.
+              args:
+                - |
+                  if grep -q replace-me /etc/probe/curlrc; then
+                    echo "ping URL not set (runbook monitoring.md, step 1)"; exit 0
+                  fi
+                  curl -fsS -m 20 -o /dev/null https://kazior.dev/ || { echo "kazior.dev failed from home"; exit 1; }
+                  curl -fsS -m 10 --retry 3 -o /dev/null -K /etc/probe/curlrc
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 32Mi
+              volumeMounts:
+                - name: curlrc
+                  mountPath: /etc/probe
+                  readOnly: true
+          volumes:
+            - name: curlrc
+              secret:
+                secretName: edge-probe-healthchecks

@@ -1,0 +1,9 @@
+CouchDB for Obsidian LiveSync is deployed as {{ include "notes.fullname" . }} in {{ .Release.Namespace }}.
+
+{{- if .Values.ingress.enabled }}
+LiveSync server URI: https://{{ .Values.ingress.host }}  (LAN only)
+{{- end }}
+Database: {{ .Values.database }}. User and password come from the {{ .Values.auth.existingSecret }} Secret
+(keys {{ .Values.auth.livesyncUserKey }} / {{ .Values.auth.livesyncPasswordKey }}).
+
+Check the setup hook: kubectl -n {{ .Release.Namespace }} logs job/{{ include "notes.fullname" . }}-setup

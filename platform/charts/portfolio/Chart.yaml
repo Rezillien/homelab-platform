@@ -1,0 +1,9 @@
+apiVersion: v2
+name: portfolio
+description: >
+  The portfolio site in the cluster, for testing: the same
+  image the edge VM runs, on a LAN-only host in the `dev` namespace.
+  Flux deploys it as portfolio-dev; production is the edge VM.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

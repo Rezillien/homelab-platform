@@ -1,0 +1,15 @@
+# The dev Pi's agent (dev/dev-agent) may read what runs here
+# (pods, logs, the HelmRelease), but no Secrets: the built-in `view`
+# ClusterRole excludes them. No port-forward: this is the public app.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dev-agent-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: dev-agent
+    namespace: dev

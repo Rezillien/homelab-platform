@@ -1,0 +1,12 @@
+# AgentView: the agent's read-only, policy-filtered view
+# of the cluster. Its own namespace: only the operator and the client
+# identity live here, and `agentview` isn't a namespace the policy lists,
+# so the agent can't read its own audit log.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: agentview
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+components:
+  - ../baseline

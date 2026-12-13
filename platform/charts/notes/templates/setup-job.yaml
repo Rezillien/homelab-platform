@@ -1,0 +1,90 @@
+{{- if .Values.setup.enabled }}
+# Creates the LiveSync user and database. Idempotent, and it never changes an
+# existing user's password (rotate that by hand, see the README).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "notes.fullname" . }}-setup
+  labels:
+    {{- include "notes.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        {{- include "notes.setupSelectorLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        # curl_user in the curlimages/curl image.
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: setup
+          image: "{{ .Values.setup.image.repository }}:{{ .Values.setup.image.tag }}"
+          imagePullPolicy: {{ .Values.setup.image.pullPolicy }}
+          env:
+            - name: COUCHDB_URL
+              value: "http://{{ include "notes.fullname" . }}:{{ .Values.service.port }}"
+            - name: DB_NAME
+              value: {{ .Values.database | quote }}
+            - name: ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: {{ .Values.auth.adminUserKey }}
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: {{ .Values.auth.adminPasswordKey }}
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: {{ .Values.auth.livesyncUserKey }}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: {{ .Values.auth.livesyncPasswordKey }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              U="$COUCHDB_URL"
+              A="$ADMIN_USER:$ADMIN_PASSWORD"
+              code() { curl -s -o /dev/null -w '%{http_code}' -u "$A" "$@"; }
+
+              # single_node = true creates _users on first start.
+              until [ "$(code "$U/_users")" = 200 ]; do echo "waiting for CouchDB"; sleep 5; done
+
+              if [ "$(code "$U/_users/org.couchdb.user:$DB_USER")" = 404 ]; then
+                c=$(code -X PUT "$U/_users/org.couchdb.user:$DB_USER" -H 'Content-Type: application/json' \
+                  -d "{\"name\":\"$DB_USER\",\"password\":\"$DB_PASSWORD\",\"roles\":[],\"type\":\"user\"}")
+                [ "$c" = 201 ] || [ "$c" = 202 ] || { echo "create user: HTTP $c"; exit 1; }
+                echo "created user $DB_USER"
+              fi
+
+              c=$(code -X PUT "$U/$DB_NAME")
+              case "$c" in 201|202|412) ;; *) echo "create db: HTTP $c"; exit 1 ;; esac
+
+              c=$(code -X PUT "$U/$DB_NAME/_security" -H 'Content-Type: application/json' \
+                -d "{\"admins\":{\"names\":[\"$DB_USER\"],\"roles\":[]},\"members\":{\"names\":[\"$DB_USER\"],\"roles\":[]}}")
+              [ "$c" = 200 ] || { echo "set _security: HTTP $c"; exit 1; }
+              echo "database $DB_NAME ready for $DB_USER"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            {{- include "notes.containerSecurityContext" . | nindent 12 }}
+{{- end }}

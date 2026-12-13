@@ -1,0 +1,9 @@
+apiVersion: v2
+name: gps-tracker-server
+description: >
+  gps-tracker-server (the v1 backend) as a k3s Deployment, matching
+  docker-compose.yml's `backend` service. No published container image
+  exists yet — see this chart's README before installing.
+type: application
+version: 0.2.0
+appVersion: "0.1.0"

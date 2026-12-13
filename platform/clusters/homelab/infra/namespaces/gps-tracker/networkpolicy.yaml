@@ -1,0 +1,150 @@
+# Allows on top of baseline's default deny. Pods are matched by the chart
+# name label (charts/gps-tracker-*), which is what deploys:
+#
+#   Traefik     -> frontend :8080, server :8080
+#   frontend    -> server :8080        (nginx proxies /api and /ws)
+#   server      -> Postgres :5432, Redis :6379, mosquitto :1883
+#   edge-tunnel -> mosquitto :1883     (remote trackers)
+#   ServiceLB   -> mosquitto :1883     (LAN trackers)
+#
+# ServiceLB (the svclb pods in kube-system) masquerades, so LAN trackers
+# arrive from those pods, not from their own IPs. Which LAN zones reach
+# :1883 at all is the router's call (today: HOME only).
+#
+# Not here yet: monitoring scrapes.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gps-tracker-frontend
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gps-tracker-server
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: server
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gps-tracker-server
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gps-tracker-frontend
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gps-tracker-postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gps-tracker-redis
+      ports:
+        - protocol: TCP
+          port: 6379
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gps-tracker-mosquitto
+      ports:
+        - protocol: TCP
+          port: 1883
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gps-tracker-postgres
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gps-tracker-server
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gps-tracker-redis
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gps-tracker-server
+      ports:
+        - protocol: TCP
+          port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mosquitto
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gps-tracker-mosquitto
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gps-tracker-server
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: edge-tunnel
+        # LAN trackers on HOME. kube-proxy sends the LoadBalancer IP straight to
+        # this pod, so traffic doesn't pass through the svclb pod and has to be
+        # allowed by client address.
+        - ipBlock:
+            cidr: 10.20.88.0/24
+      ports:
+        - protocol: TCP
+          port: 1883

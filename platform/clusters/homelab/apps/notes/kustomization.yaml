@@ -1,0 +1,8 @@
+# Flux applies this directory.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - credentials.secret.example.yaml
+  - backup.secret.example.yaml
+  - helmrelease.yaml

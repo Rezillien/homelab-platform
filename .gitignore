@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+.svelte-kit/
+bin/
+__pycache__/
+*.pyc
+.env
+.claude/settings.local.json
+# sops/age private keys never belong in the repo.
+*.agekey
+keys.txt

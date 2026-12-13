@@ -1,0 +1,15 @@
+gps-tracker-frontend deployed as {{ include "gps-tracker-frontend.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+{{- if .Values.ingress.enabled }}
+Reachable via Traefik at:
+  http://{{ if .Values.ingress.host }}{{ .Values.ingress.host }}{{ else }}<k3s node IP, e.g. 10.20.88.183>{{ end }}{{ .Values.ingress.path }}
+{{- else }}
+Ingress disabled — reachable only in-cluster at
+  http://{{ include "gps-tracker-frontend.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+{{- end }}
+
+{{- if eq .Values.image.repository "REPLACE_ME/gps-tracker-frontend" }}
+
+WARNING: image.repository is still the placeholder value. This chart has
+no real image to run yet — see README.md.
+{{- end }}

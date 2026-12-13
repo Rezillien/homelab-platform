@@ -1,0 +1,4 @@
+gps-tracker-mosquitto deployed as {{ include "gps-tracker-mosquitto.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+In-cluster broker address: tcp://{{ include "gps-tracker-mosquitto.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+Auth: {{ if .Values.auth.allowAnonymous }}anonymous (LAN-only trust model, matches mosquitto/mosquitto.conf){{ else }}password_file (matches mosquitto/mosquitto.prod.conf){{ end }}

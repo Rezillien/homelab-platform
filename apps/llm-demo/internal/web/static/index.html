@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Structured output on a home GPU</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%7B%7D%3C/text%3E%3C/svg%3E">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Structured output on a home GPU</h1>
+      <p class="sub">A local model fills a JSON Schema. Every reply is checked against it.</p>
+    </div>
+    <div class="status" id="status" aria-live="polite">
+      <span class="dot" id="status-dot"></span>
+      <span id="status-text">checking the model…</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel ask" aria-label="Task">
+      <nav class="presets" id="presets" aria-label="Tasks"></nav>
+      <p class="blurb" id="blurb"></p>
+
+      <label class="field">
+        <span>Input</span>
+        <textarea id="input" rows="5" maxlength="4000" spellcheck="true"></textarea>
+      </label>
+
+      <details class="schema" id="schema-box">
+        <summary>JSON Schema <span class="muted" id="schema-note"></span></summary>
+        <textarea id="schema" rows="14" spellcheck="false" readonly></textarea>
+        <button type="button" class="link" id="edit-schema">Edit a copy as a custom task</button>
+      </details>
+
+      <div class="controls">
+        <label class="toggle">
+          <input type="checkbox" id="constrained" checked>
+          <span class="track" aria-hidden="true"></span>
+          <span>
+            <strong>Constrained decoding</strong>
+            <small id="constrained-help">The schema becomes a grammar: tokens that would break it can't be picked.</small>
+          </span>
+        </label>
+        <div class="buttons">
+          <button type="button" class="primary" id="go">Generate</button>
+          <button type="button" id="stop" hidden>Stop</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel answer" aria-label="Reply">
+      <div class="stats" id="stats">
+        <div><span class="k">first token</span><span class="v" id="s-first">–</span></div>
+        <div><span class="k">speed</span><span class="v" id="s-speed">–</span></div>
+        <div><span class="k">tokens</span><span class="v" id="s-tokens">–</span></div>
+        <div><span class="k">total</span><span class="v" id="s-total">–</span></div>
+      </div>
+
+      <div class="verdict" id="verdict" hidden></div>
+
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-view" aria-selected="true">Rendered</button>
+        <button type="button" role="tab" id="tab-raw" aria-selected="false">Raw output</button>
+      </div>
+      <div class="out" id="view" role="tabpanel"><p class="muted empty">Pick a task and press Generate.</p></div>
+      <pre class="out raw" id="raw" role="tabpanel" hidden></pre>
+    </section>
+  </main>
+
+  <footer>
+    <p>
+      <strong>How it works.</strong> llama.cpp's <code>llama-server</code> turns the JSON Schema into a
+      grammar. At every step it masks out the tokens that would make the output invalid, so the model can
+      only write JSON of the right shape. The demo then parses the reply and checks it against the same
+      schema. Turn constrained decoding off to compare with asking politely in the prompt.
+    </p>
+    <p class="muted" id="footer-model"></p>
+  </footer>
+</body>
+</html>

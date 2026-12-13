@@ -1,0 +1,145 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "llama-server.fullname" . }}
+  labels:
+    {{- include "llama-server.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # One GPU and a ReadWriteOnce volume: the old pod has to go first.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "llama-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "llama-server.selectorLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      runtimeClassName: {{ .Values.runtimeClassName }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        # Downloads the model once; later starts only compare the recorded
+        # checksum. Resumes a partial download after a restart. Also makes
+        # the CUDA cache directory (see CUDA_CACHE_PATH below). On a model
+        # change the old file stays until the new one is downloaded and
+        # verified, so a failed download leaves the last good model; the
+        # volume needs room for both during the switch. The script is
+        # files/fetch-model.sh, tested by files/fetch-model_test.sh.
+        - name: fetch-model
+          image: {{ .Values.fetchImage }}
+          command: ["sh", "-ec"]
+          args:
+            - |
+              {{- .Files.Get "files/fetch-model.sh" | nindent 14 }}
+          env:
+            - name: URL
+              value: {{ .Values.model.url | quote }}
+            - name: FILE
+              value: {{ .Values.model.file | quote }}
+            - name: SHA256
+              value: {{ .Values.model.sha256 | quote }}
+            - name: HOME
+              value: /tmp
+          resources:
+            {{- toYaml .Values.fetchResources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: llama-server
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}{{ with .Values.image.digest }}@{{ . }}{{ end }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/app/llama-server"]
+          args:
+            - --model
+            - /models/{{ .Values.model.file }}
+            - --alias
+            - {{ .Values.model.alias | quote }}
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+            # Every layer on the GPU.
+            - --n-gpu-layers
+            - "999"
+            - --ctx-size
+            - {{ .Values.server.contextSize | quote }}
+            - --parallel
+            - {{ .Values.server.parallel | quote }}
+            # The model's own chat template: needed for chat_template_kwargs
+            # (Qwen3.5's enable_thinking) and tool calls.
+            - --jinja
+            - --no-webui
+            - --metrics
+            {{- range .Values.server.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: HOME
+              value: /tmp
+            # The NVIDIA runtime mounts the CUDA driver libraries only with
+            # "compute"; "utility" adds nvidia-smi.
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: compute,utility
+            # The image ships PTX, not Turing machine code, so CUDA compiles
+            # the kernels on first use: about 90 s on the first request after
+            # a start, 120 MB of cache. On the PVC it survives restarts and is
+            # rebuilt only after an image or driver change.
+            - name: CUDA_CACHE_PATH
+              value: /cuda-cache
+            - name: CUDA_CACHE_MAXSIZE
+              value: "1073741824"
+          ports:
+            - name: http
+              containerPort: 8080
+          # /health is 503 while the model loads and 200 once it's in VRAM.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: models
+              mountPath: /cuda-cache
+              subPath: cuda-cache
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: {{ include "llama-server.fullname" . }}-models
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi

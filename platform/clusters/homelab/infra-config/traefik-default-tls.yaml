@@ -1,0 +1,11 @@
+# Traefik serves the home wildcard for any TLS route without its own secret
+# (for example the notes Ingress). Until the certificate is issued, Traefik
+# keeps using its built-in self-signed default.
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata:
+  name: default
+  namespace: kube-system
+spec:
+  defaultCertificate:
+    secretName: home-kazior-dev-tls

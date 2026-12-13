@@ -1,0 +1,9 @@
+apiVersion: v2
+name: llm-demo
+description: >
+  The structured-output demo: a page that sends JSON Schema
+  tasks to llama-server on the home GPU and shows the reply, whether it
+  validates, and how fast it came. LAN-only, in the `ai` namespace.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

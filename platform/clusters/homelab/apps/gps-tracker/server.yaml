@@ -1,0 +1,43 @@
+# The v1 backend: REST, WebSocket and MQTT ingest. SQLite on a local-path PVC,
+# so it's pinned to the storage node.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: gps-tracker-server
+  namespace: gps-tracker
+spec:
+  interval: 30m
+  dependsOn:
+    - name: gps-tracker-mosquitto
+  chart:
+    spec:
+      chart: ./platform/charts/gps-tracker-server
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: flux-system
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  # Revert hand edits to anything the chart owns.
+  driftDetection:
+    mode: enabled
+  values:
+    image:
+      # Source-addressed (scripts/pins.sh): an MR that changes the app
+      # moves this with `scripts/pins.sh update`, and merging deploys it.
+      tag: "src-a92a5ad06bff"
+    auth:
+      existingSecret: gps-tracker-server-credentials
+    nodeSelector:
+      homelab/storage: local
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi

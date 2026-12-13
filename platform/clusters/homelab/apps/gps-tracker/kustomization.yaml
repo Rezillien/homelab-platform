@@ -1,0 +1,15 @@
+# gps-tracker. Flux applies this directory; the namespace, its
+# restricted Pod Security and NetworkPolicies come from
+# infra/namespaces/gps-tracker.
+#
+# Not listed: postgres-credentials and redis-credentials. Today's v1 server
+# keeps its data in SQLite on a PVC; Postgres and Redis join with the v2
+# backend.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - gitlab-registry.secret.example.yaml
+  - server-credentials.secret.example.yaml
+  - mosquitto.yaml
+  - server.yaml
+  - frontend.yaml

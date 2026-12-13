@@ -1,0 +1,54 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "infinimap.fullname" . }}
+  labels:
+    {{- include "infinimap.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.ingressClassName }}
+  rules:
+    - host: {{ required "ingress.host is required" .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "infinimap.fullname" . }}
+                port:
+                  name: http
+{{- end }}
+{{- if .Values.publicIngress.enabled }}
+---
+# The internet route. The entrypoint annotation comes from the
+# values, so publishing is decided in the HelmRelease, which
+# scripts/check-public-ingress.sh must allow.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "infinimap.fullname" . }}-public
+  labels:
+    {{- include "infinimap.labels" . | nindent 4 }}
+  {{- with .Values.publicIngress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.ingressClassName }}
+  rules:
+    - host: {{ required "publicIngress.host is required" .Values.publicIngress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "infinimap.fullname" . }}
+                port:
+                  name: http
+{{- end }}

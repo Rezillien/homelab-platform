@@ -1,0 +1,9 @@
+apiVersion: v2
+name: gps-tracker-mosquitto
+description: >
+  Mosquitto MQTT broker for tracker hardware ingest, matching this repo's
+  mosquitto/mosquitto.conf (anonymous, LAN-only) and mosquitto.prod.conf
+  (password-file auth) shapes.
+type: application
+version: 0.2.0
+appVersion: "2"

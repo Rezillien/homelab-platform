@@ -1,0 +1,31 @@
+replicaCount: 1
+
+image:
+  repository: redis
+  tag: "7-alpine"
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Redis here only ever holds live/rebuildable state (session TTLs, pub/sub
+# channels) per docs/gps-tracker.md — no PVC, a
+# restart just means clients re-populate it. Not durable by design.
+
+auth:
+  # Disabled by default: this Service is ClusterIP-only, reachable just from
+  # other pods in the namespace, matching the same LAN-only trust model the
+  # infra doc uses for MQTT. Set enabled: true (and a password) before ever
+  # exposing this beyond the cluster network.
+  enabled: false
+  password: ""
+  existingSecret: ""
+  existingSecretPasswordKey: "password"
+
+service:
+  port: 6379
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

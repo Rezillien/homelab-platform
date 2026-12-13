@@ -1,0 +1,84 @@
+image:
+  # CUDA 12 build: the 595 driver (CUDA 13.2) runs it, and it includes
+  # Turing (compute 7.5). Pinned by digest; `server-cuda` is the same image.
+  repository: ghcr.io/ggml-org/llama.cpp
+  tag: server-cuda12-v1.1.0
+  digest: sha256:207146b5b2f008987416fe51ea6e16a1cefb3d5385742ed03223f0f25fec09a2
+  pullPolicy: IfNotPresent
+
+# The model file, downloaded once into the PVC by the init container and
+# checked against sha256. Changing any of these downloads the new file on
+# the next start. The old one is deleted only once the new one is verified,
+# so the PVC (persistence.size) needs room for both during the switch; if it
+# fills up, the download fails, the old model stays and the pod waits:
+# revert the change or raise the size.
+model:
+  # Hugging Face resolve URL at a pinned commit, never `main`.
+  # Qwen3.5-4B, the build with its multi-token-prediction (MTP) heads kept,
+  # which --spec-type draft-mtp below uses. The 9B was ~63 tok/s
+  # and ~2.3 s an Infinimap cell; the 4B is smaller and plainer, which is
+  # what Infinimap wants.
+  url: https://huggingface.co/unsloth/Qwen3.5-4B-MTP-GGUF/resolve/86835bf9949e4d14d6860f7910b1340ad4f271a9/Qwen3.5-4B-Q4_K_M.gguf
+  file: Qwen3.5-4B-MTP-Q4_K_M.gguf
+  sha256: 3874209241c9a397e2f62cd3f70f80fd2dfbf0dfccb6838416bdb48a714e8630
+  # Name clients see in /v1/models.
+  alias: qwen3.5-4b
+
+# Downloads the model. Any image with sh, curl and sha256sum works.
+fetchImage: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+
+server:
+  # Tokens of context, shared by the slots. 16k fits next to the 5.7 GB
+  # model in 8 GB.
+  contextSize: 16384
+  # Requests decoded at once. 1: every request gets the full speed and
+  # context; clients queue (the demo's own limit matches it).
+  parallel: 1
+  # Extra llama-server flags. Speculative decoding with the model's own
+  # MTP heads: on the Pi's CPU +63% tokens/s, 55% of draft tokens accepted,
+  # on Infinimap's prompt. A separate 0.8B draft model gave +4%. Remove
+  # these two to turn it off.
+  extraArgs:
+    - --spec-type
+    - draft-mtp
+
+persistence:
+  size: 12Gi
+  storageClassName: local-path
+
+runtimeClassName: nvidia
+nodeSelector:
+  homelab/gpu: "true"
+
+service:
+  port: 8080
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  fsGroup: 65534
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# The model lives in VRAM; host memory holds the mmap'd file while it
+# loads, the CUDA runtime and the prompt cache.
+resources:
+  requests:
+    cpu: "1"
+    memory: 2Gi
+  limits:
+    memory: 8Gi
+    nvidia.com/gpu: 1
+fetchResources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

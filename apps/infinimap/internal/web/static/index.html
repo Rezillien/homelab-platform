@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Infinimap</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%97%BA%EF%B8%8F%3C/text%3E%3C/svg%3E">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <strong>Infinimap</strong>
+      <span class="theme" id="world-theme"></span>
+    </div>
+    <nav class="trail" id="trail" aria-label="Where you are"></nav>
+    <div class="tools">
+      <form id="goto" class="goto" autocomplete="off">
+        <label class="sr" for="goto-input">Go to X:Y</label>
+        <input id="goto-input" placeholder="X:Y" inputmode="text" size="9" maxlength="23">
+        <button type="submit">Go</button>
+      </form>
+      <label class="nick">
+        <span class="sr">Nickname</span>
+        <input id="nick" placeholder="nickname" maxlength="24" size="10">
+      </label>
+    </div>
+  </header>
+
+  <main class="stage">
+    <canvas id="map" aria-label="The map. Click an empty cell to discover it; double-click a cell to go inside." tabindex="0"></canvas>
+
+    <div class="hint-box">
+      <label for="hint">Hint for the next cell</label>
+      <input id="hint" maxlength="60" placeholder="optional, e.g. ruined tower">
+    </div>
+
+    <aside class="panel" id="panel" hidden>
+      <button type="button" class="close" id="panel-close" aria-label="Close">×</button>
+      <div class="panel-head">
+        <span class="big" id="p-emoji"></span>
+        <div>
+          <h2 id="p-name"></h2>
+          <div class="muted" id="p-where"></div>
+        </div>
+      </div>
+      <dl class="kv">
+        <dt>Colour</dt><dd><span class="swatch" id="p-swatch"></span><span id="p-color"></span></dd>
+        <dt>Found by</dt><dd id="p-by"></dd>
+        <dt>Could also have been</dt><dd id="p-alts" class="chips"></dd>
+        <dt>Inside</dt><dd id="p-inner"></dd>
+      </dl>
+      <button type="button" class="primary" id="p-open">Go inside</button>
+    </aside>
+
+    <aside class="panel chooser" id="chooser" hidden aria-live="polite">
+      <div class="panel-head">
+        <div>
+          <h2>What's here?</h2>
+          <div class="muted" id="ch-where"></div>
+        </div>
+      </div>
+      <div class="options" id="ch-options"></div>
+      <p class="muted small" id="ch-timer"></p>
+    </aside>
+
+    <div class="theme-ask" id="theme-ask" hidden>
+      <form id="theme-form" autocomplete="off">
+        <p><strong id="ta-title"></strong></p>
+        <p class="muted">You're the first one here. Give this place a theme; everything found inside follows it.</p>
+        <input id="ta-input" maxlength="60" placeholder="e.g. smugglers and fog" required>
+        <div class="row">
+          <button type="button" id="ta-skip">Skip</button>
+          <button type="submit" class="primary">Set theme</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="resting" id="resting" role="status" hidden>
+      <strong>The map is resting</strong> · new land in <span id="resting-in"></span>
+      <div class="muted small">The GPU has an hourly budget. You can still look around; some cells next to found ones are ready.</div>
+    </div>
+    <div class="legend muted" id="legend"></div>
+  </main>
+
+  <footer class="foot muted">
+    <span>Names, emoji and colours are made up by an AI model running on a home server.</span>
+    <a href="privacy.html">About &amp; privacy</a>
+    <a href="mailto:radoslaw@kazior.dev">Contact</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{{- if .Values.ingress.enabled }}
+{{- if ne .Values.ingress.entrypoints "websecure" }}
+{{- fail "agentview is LAN-only: ingress.entrypoints must be exactly \"websecure\" (D9)" }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "agentview.name" . }}
+  labels:
+    {{- include "agentview.labels" . | nindent 4 }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ required "ingress.host is required" .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /mcp
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "agentview.name" . }}
+                port:
+                  name: http
+{{- end }}

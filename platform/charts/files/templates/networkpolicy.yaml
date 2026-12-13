@@ -1,0 +1,45 @@
+{{- if .Values.networkPolicy.enabled }}
+# Default deny for the whole namespace, then SMB from outside the cluster
+# only. Other pods (including the future edge-tunnel) can't reach the share,
+# and Samba needs no egress at all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "files.fullname" . }}-default-deny
+  labels:
+    {{- include "files.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "files.fullname" . }}-smb
+  labels:
+    {{- include "files.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "files.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range .Values.networkPolicy.allowedCIDRs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+        {{- if .Values.networkPolicy.allowServiceLB }}
+        # k3s ServiceLB's forwarding pods for this Service.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              svccontroller.k3s.cattle.io/svcname: {{ include "files.fullname" . }}
+              svccontroller.k3s.cattle.io/svcnamespace: {{ .Release.Namespace }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 445
+{{- end }}

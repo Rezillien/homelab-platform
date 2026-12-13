@@ -1,0 +1,135 @@
+{{- include "agentview.checkRules" .Values.rbac.namespacedResources }}
+{{- include "agentview.checkRules" .Values.rbac.clusterResources }}
+{{- $sa := include "agentview.name" . }}
+# The operator's own rights: generated from the +kubebuilder:rbac markers
+# into agentview/config/rbac/role.yaml; keep the two the same.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agentview-operator
+  labels:
+    {{- include "agentview.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [agentview.homelab.dev]
+    resources: [agentviewpolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [agentview.homelab.dev]
+    resources: [agentviewpolicies/status]
+    verbs: [get, update, patch]
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+  - apiGroups: [authorization.k8s.io]
+    resources: [selfsubjectaccessreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: agentview-operator
+  labels:
+    {{- include "agentview.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agentview-operator
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ .Release.Namespace }}
+{{- with .Values.rbac.namespacedResources }}
+---
+# The ceiling for namespaced kinds: get and list only, no watch.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agentview-read-namespaced
+  labels:
+    {{- include "agentview.labels" $ | nindent 4 }}
+rules:
+  {{- range . }}
+  - apiGroups: {{ toJson .apiGroups }}
+    resources: {{ toJson .resources }}
+    verbs: [get, list]
+  {{- end }}
+{{- range $.Values.rbac.namespaces }}
+---
+# Bound per namespace, never cluster-wide.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agentview-read
+  namespace: {{ . }}
+  labels:
+    {{- include "agentview.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agentview-read-namespaced
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}
+{{- with .Values.rbac.clusterResources }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agentview-read-cluster
+  labels:
+    {{- include "agentview.labels" $ | nindent 4 }}
+rules:
+  {{- range . }}
+  - apiGroups: {{ toJson .apiGroups }}
+    resources: {{ toJson .resources }}
+    verbs: [get, list]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: agentview-read-cluster
+  labels:
+    {{- include "agentview.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agentview-read-cluster
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- with .Values.rbac.logsNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agentview-read-logs
+  labels:
+    {{- include "agentview.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+{{- range . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agentview-read-logs
+  namespace: {{ . }}
+  labels:
+    {{- include "agentview.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agentview-read-logs
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

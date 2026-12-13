@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "llm-demo.fullname" . }}
+  labels:
+    {{- include "llm-demo.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "llm-demo.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

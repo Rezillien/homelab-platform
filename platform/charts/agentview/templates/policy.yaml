@@ -1,0 +1,15 @@
+{{- with .Values.policy }}
+# Layer 2, the filter (D3). Read live by the server on every call: editing
+# it here and merging changes the agent's view within one Flux interval.
+apiVersion: agentview.homelab.dev/v1alpha1
+kind: AgentViewPolicy
+metadata:
+  name: {{ $.Values.policyName }}
+  labels:
+    {{- include "agentview.labels" $ | nindent 4 }}
+spec:
+  subject:
+    namespace: {{ $.Release.Namespace }}
+    name: {{ $.Values.client.serviceAccount }}
+  {{- toYaml (omit . "subject") | nindent 2 }}
+{{- end }}

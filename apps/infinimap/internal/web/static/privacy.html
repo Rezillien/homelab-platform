@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Infinimap · about &amp; privacy</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%97%BA%EF%B8%8F%3C/text%3E%3C/svg%3E">
+</head>
+<body class="doc">
+  <main>
+    <p><a href="./">← Back to the map</a></p>
+    <h1>About &amp; privacy</h1>
+    <p class="muted">Updated 30 November 2026</p>
+
+    <h2>What this is</h2>
+    <p>Infinimap is a shared map that visitors fill in one cell at a time. When you
+      click an empty cell, an AI model suggests what could be there, and you pick
+      one. <strong>Every name, emoji and colour on the map is made up by the
+      model</strong>, so it can be odd or wrong.</p>
+    <p>The model is Qwen3.5-4B (Apache-2.0 licence), run with llama.cpp on a GPU
+      in my home lab. Nothing you do here is sent to an AI company.</p>
+    <p>It's a personal, non-commercial project by Radosław Kazior-Papiernik
+      (<a href="https://kazior.dev">kazior.dev</a>). Contact:
+      <a href="mailto:radoslaw@kazior.dev">radoslaw@kazior.dev</a>.</p>
+
+    <h2>Cookies and tracking</h2>
+    <p>None. There are no cookies, analytics, ads or third-party scripts or fonts.</p>
+    <p>Your browser keeps one random id in its local storage
+      (<code>infinimap-client</code>), so the game knows which cell is waiting
+      for your choice. It isn't linked to you, and it's needed for the game to
+      work. Clearing this site's data removes it.</p>
+
+    <h2>Your IP address</h2>
+    <ul>
+      <li><strong>The game</strong> keeps your IP address in memory to apply its
+        limits (how many cells you have waiting, clicks per minute, open maps). It's
+        forgotten within an hour at the latest and never written to disk.</li>
+      <li><strong>The front server</strong> (a rented server in Germany, where the
+        encrypted connection ends) logs each request: IP address, time, the page
+        asked for and your browser's name. The logs are for security and are
+        deleted after about two weeks. CrowdSec reads them to block attacks; the
+        address of a client that matches an attack pattern can be shared with
+        CrowdSec's community blocklist.</li>
+    </ul>
+    <p>The legal basis is a legitimate interest in keeping the service secure and
+      fair to everyone (GDPR Art. 6(1)(f)).</p>
+
+    <h2>What you add is public</h2>
+    <p>The cells you choose and the region themes you type are shown to everyone and
+      kept with the map. Your IP address isn't stored with them, and there are no
+      names or accounts. Please don't type personal details. To have something removed, email me.</p>
+
+    <h2>Your rights</h2>
+    <p>You can ask what data about you is held, and ask for it to be deleted or
+      object to its use, by email. You can also complain to the data protection
+      authority in your country.</p>
+  </main>
+</body>
+</html>

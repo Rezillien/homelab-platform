@@ -1,0 +1,10 @@
+# sops creation rules. Replace the recipients with your own age public keys:
+# one for the cluster (Flux decrypts with its private half, kept in the
+# flux-system/sops-age Secret) and one for the admin, for `sops edit`.
+# Only data/stringData are encrypted, so metadata stays readable in diffs.
+creation_rules:
+  - path_regex: (^|/)platform/clusters/.*\.secret\.ya?ml$
+    encrypted_regex: ^(data|stringData)$
+    age: >-
+      age1cluster00000000000000000000000000000000000000000000000000,
+      age1admin000000000000000000000000000000000000000000000000000

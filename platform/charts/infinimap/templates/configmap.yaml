@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "infinimap.fullname" . }}-prompt
+  labels:
+    {{- include "infinimap.labels" . | nindent 4 }}
+data:
+  # Live game settings (internal/settings), re-read every 10 s.
+  settings.json: |
+    {{- dict "userInput" .Values.game.userInput "regionThemes" .Values.game.regionThemes "cellsPerHour" (int .Values.game.cellsPerHour) "choiceSeconds" (int .Values.game.choiceSeconds) "perIP" (dict "pending" (int .Values.game.perIP.pending) "clicksPerMinute" (int .Values.game.perIP.clicksPerMinute) "streams" (int .Values.game.perIP.streams)) | toJson | nindent 4 }}
+  {{- with .Values.prompt.system }}
+  system.txt: |
+    {{- . | trim | nindent 4 }}
+  {{- end }}
+  {{- with .Values.moderation.blockedWords }}
+  # More blocked words (internal/moderate), re-read every 10 s.
+  blocked.txt: |
+    {{- range . }}
+    {{ . }}
+    {{- end }}
+  {{- end }}
+  {{- with .Values.prompt.scale }}
+  scale.txt: |
+    {{- range . }}
+    {{ . }}
+    {{- end }}
+  {{- end }}

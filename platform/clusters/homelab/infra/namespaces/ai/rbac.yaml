@@ -1,0 +1,42 @@
+# The dev Pi's agent (dev/dev-agent) may read what runs here,
+# including the Flux HelmReleases (flux-view aggregates into `view`), but no
+# Secrets: the built-in `view` ClusterRole excludes them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dev-agent-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: dev-agent
+    namespace: dev
+---
+# Port-forward only, so the agent can test prompts against the real model
+# (llama-server) from the dev Pi while building GPU apps. No
+# exec, no writes: changes here still come only from git. NetworkPolicies
+# don't apply to port-forward traffic (kubelet to the pod), so this needs no
+# policy change; it reaches any port of any pod in `ai`.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dev-agent-port-forward
+rules:
+  - apiGroups: [""]
+    resources: [pods/portforward]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dev-agent-port-forward
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dev-agent-port-forward
+subjects:
+  - kind: ServiceAccount
+    name: dev-agent
+    namespace: dev

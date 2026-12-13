@@ -1,0 +1,35 @@
+# The tunnel pod dials the edge VM and forwards public traffic to Traefik's
+# public entrypoint, and may reach nothing else. Mosquitto joins when
+# it's safe to expose.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-traefik-and-wireguard
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8001
+    # WireGuard to the edge VM. Any public address: the edge IP stays out of the
+    # repo, and the router is what can scope this to the VM.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - protocol: UDP
+          port: 51820

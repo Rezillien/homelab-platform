@@ -1,0 +1,10 @@
+apiVersion: v2
+name: infinimap
+description: >
+  Infinimap (dev name): an endless shared map that
+  players fill cell by cell, with llama-server on the home GPU deciding
+  what is there. The world lives in memory. LAN-only, in the `ai`
+  namespace.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

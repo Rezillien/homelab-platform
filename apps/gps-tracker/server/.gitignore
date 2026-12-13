@@ -1,0 +1,6 @@
+/bin/
+*.exe
+/data/
+/preflight
+/server
+/simulate

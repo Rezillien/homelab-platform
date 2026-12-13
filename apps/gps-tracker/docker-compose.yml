@@ -1,0 +1,63 @@
+# The GPS tracker on one machine: backend, MQTT broker and live map.
+# `make start` pulls the released images (or builds them from source with
+# `make build`). Loopback only by default; BIND_ADDR=0.0.0.0 for the LAN,
+# and read mosquitto/mosquitto.conf first: the broker is anonymous.
+services:
+  backend:
+    image: ghcr.io/rezillien/homelab-platform/gps-tracker-server:${GPS_TRACKER_VERSION:-latest}
+    build:
+      context: ./server
+      target: server
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      MQTT_BROKER_URL: tcp://mosquitto:1883
+      HISTORY_DB_PATH: /data/history.db
+      GAME_DB_PATH: /data/game.db
+      # Set it (in .env) before trackers post over HTTP from the LAN.
+      INGEST_TOKEN: ${INGEST_TOKEN:-}
+      # From .env, which `make start` fills with random values the first time.
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run make start, which writes .env}
+      SESSION_SECRET: ${SESSION_SECRET:?run make start, which writes .env}
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:8080:8080"
+    volumes:
+      - backend-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      - mosquitto
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  frontend:
+    image: ghcr.io/rezillien/homelab-platform/gps-tracker-frontend:${GPS_TRACKER_VERSION:-latest}
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:8081:8080"
+    depends_on:
+      - backend
+
+  # Fake trackers for a demo without hardware: `docker compose --profile simulate up -d`
+  simulator:
+    build:
+      context: ./server
+      target: simulate
+    command: ["-server", "http://backend:8080", "-ids", "tracker-1,tracker-2,tracker-3"]
+    restart: unless-stopped
+    depends_on:
+      - backend
+    profiles: ["simulate"]
+
+volumes:
+  backend-data:

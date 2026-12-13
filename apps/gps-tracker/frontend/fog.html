@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GPS Tracker Fog</title>
+  </head>
+  <body>
+    <div id="app">
+      <header id="topbar">
+        <h1>Fog of War</h1>
+        <nav id="nav-links">
+          <a class="nav-link" href="/">Map</a>
+          <a class="nav-link" href="/board">Board</a>
+          <a class="nav-link" href="/admin">Admin</a>
+        </nav>
+        <span id="status" class="status status-connecting">connecting…</span>
+      </header>
+      <div id="map"></div>
+      <p id="hint">
+        Click a tracker's pin to start/stop drawing — its trail becomes hazard cells for everyone else. Stepping into
+        someone else's cell traps you.
+      </p>
+      <div id="fog-actions">
+        <button id="reset-fog">Reset</button>
+        <span id="fog-count"></span>
+      </div>
+    </div>
+    <script type="module" src="/src/fog.ts"></script>
+  </body>
+</html>

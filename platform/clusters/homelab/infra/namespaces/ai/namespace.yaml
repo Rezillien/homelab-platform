@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai
+  labels:
+    homelab/exposure: internal
+    # The GPU pod runs non-root with no extra capabilities: the NVIDIA
+    # runtime adds the device nodes, not the pod spec.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

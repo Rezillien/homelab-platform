@@ -1,0 +1,8 @@
+# Objects that need CRDs installed by infra/ (cert-manager, Traefik's).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cluster-issuers.yaml
+  - home-wildcard-certificate.yaml
+  - traefik-default-tls.yaml
+  - traefik-lan-only.yaml

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: gps-tracker-frontend
+description: >
+  gps-tracker-frontend as a k3s Deployment + Service + Ingress, picked up
+  by k3s's already-running Traefik. No published container image exists
+  yet — see this chart's README before installing.
+type: application
+version: 0.2.0
+appVersion: "0.1.0"

@@ -1,0 +1,16 @@
+{{- if .Values.lanService.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gps-tracker-mosquitto.fullname" . }}-lan
+  labels:
+    {{- include "gps-tracker-mosquitto.labels" . | nindent 4 }}
+spec:
+  type: LoadBalancer
+  selector:
+    {{- include "gps-tracker-mosquitto.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: mqtt
+      port: {{ .Values.lanService.port }}
+      targetPort: mqtt
+{{- end }}

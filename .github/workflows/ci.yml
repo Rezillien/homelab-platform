@@ -1,0 +1,179 @@
+# Checks for every pull request, and the first stage of every release
+# (release.yml calls this workflow on main before it tags anything).
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    name: Go · ${{ matrix.module }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - apps/gps-tracker/server
+          - apps/infinimap
+          - apps/llm-demo
+          - apps/agentview
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    env:
+      # envtest packages fail instead of skipping when their binaries are missing.
+      CHECK_STRICT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+      - name: Build and vet
+        run: go build ./... && go vet ./...
+      - name: envtest binaries
+        if: matrix.module == 'apps/agentview'
+        run: |
+          assets=$(make -s envtest)
+          test -d "$assets"
+          echo "KUBEBUILDER_ASSETS=$assets" >> "$GITHUB_ENV"
+      - name: Test (race detector)
+        run: go test -race -count=1 ./...
+
+  web:
+    name: Web · ${{ matrix.app }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: apps/gps-tracker/frontend
+            run: npm run build && npm test
+          - app: apps/portfolio
+            run: npm run check && npm run lint && npm run build
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: ${{ matrix.run }}
+
+  helm:
+    name: Helm · lint and schemas
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.19.0
+      - name: Install kubeconform
+        run: .github/scripts/install-kubeconform.sh
+      - name: Lint and render every chart with each ci/*-values.yaml
+        run: .github/scripts/check-charts.sh
+
+  kustomize:
+    name: Flux tree · kustomize build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build every kustomization Flux applies
+        run: |
+          rc=0
+          for k in $(git ls-files 'platform/clusters/*kustomization.yaml'); do
+            d=$(dirname "$k")
+            kubectl kustomize "$d" >/dev/null || { echo "::error file=$k::kustomize build failed"; rc=1; }
+          done
+          exit $rc
+
+  lint:
+    name: Lint · YAML and shell
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx install yamllint==1.37.1
+      - run: yamllint --no-warnings .
+      - run: shellcheck $(git ls-files '*.sh' .githooks/)
+
+  guardrails:
+    name: Guard rails
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Shell guard tests
+        run: python3 .claude/hooks/guard-bash_test.py
+      - name: Public entrypoints only where allowed
+        run: scripts/check-public-ingress.sh
+      - name: Secrets are sops-encrypted
+        run: scripts/check-sops.sh --all
+      - name: Scripts the charts ship
+        run: for t in $(git ls-files 'platform/charts/*/files/*_test.sh'); do sh "$t"; done
+
+  gitleaks:
+    name: Secrets · gitleaks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan the history
+        run: >-
+          docker run --rm -v "$PWD:/repo" -w /repo
+          ghcr.io/gitleaks/gitleaks:v8.28.0
+          git --redact --no-banner --config .gitleaks.toml .
+
+  images:
+    name: Image · ${{ matrix.name }}
+    # Pull requests build each image once (amd64, not pushed) to catch a
+    # broken Dockerfile before the release does.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: gps-tracker-server, context: apps/gps-tracker/server, target: server}
+          - {name: gps-tracker-frontend, context: apps/gps-tracker/frontend, target: ""}
+          - {name: infinimap, context: apps/infinimap, target: ""}
+          - {name: agentview, context: apps/agentview, target: ""}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=${{ matrix.name }}-amd64

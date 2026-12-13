@@ -1,0 +1,13 @@
+# Infinimap: the one public app on the GPU. Its own
+# namespace because only a namespace labelled homelab/exposure: public may
+# have routes on the public entrypoint, and the model server it
+# uses stays internal in `ai`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: infinimap
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - rbac.yaml
+components:
+  - ../baseline

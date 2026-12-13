@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "infinimap.fullname" . }}
+  labels:
+    {{- include "infinimap.labels" . | nindent 4 }}
+spec:
+  # One replica: the world is in this pod's memory (and its snapshot on a
+  # ReadWriteOnce volume). Recreate: the old pod saves before the new one
+  # loads.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "infinimap.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "infinimap.selectorLabels" . | nindent 8 }}
+        # Lets this pod reach llama-server (infra/namespaces/ai).
+        homelab/llm-client: "true"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: infinimap
+          image: "{{ .Values.image.repository }}:{{ required "image.tag is required: a CI tag (<short sha> or <yyyymmdd>-<short sha>)" .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: WORLD_THEME
+              value: {{ .Values.game.worldTheme | quote }}
+            - name: MAX_CELLS
+              value: {{ .Values.game.maxCells | quote }}
+            - name: QUEUE_MAX
+              value: {{ .Values.game.queueMax | quote }}
+            - name: MAX_WATCHERS
+              value: {{ .Values.game.maxWatchers | quote }}
+            - name: PREFETCH
+              value: {{ ternary "on" "off" .Values.game.prefetch | quote }}
+            - name: TRUSTED_HOPS
+              value: {{ .Values.game.trustedHops | quote }}
+            - name: PROMPT_DIR
+              value: /etc/infinimap/prompt
+            {{- if .Values.persistence.enabled }}
+            - name: SNAPSHOT
+              value: /data/world.json.gz
+            {{- end }}
+            - name: LLM_URL
+              value: {{ .Values.llm.url | quote }}
+            - name: GOMEMLIMIT
+              valueFrom:
+                resourceFieldRef:
+                  resource: limits.memory
+                  divisor: "1"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            # No checksum annotation on purpose: a prompt change must not
+            # restart the pod (that would empty the world). The app re-reads
+            # the files.
+            - name: prompt
+              mountPath: /etc/infinimap/prompt
+              readOnly: true
+            {{- if .Values.persistence.enabled }}
+            - name: world
+              mountPath: /data
+            {{- end }}
+      volumes:
+        {{- if .Values.persistence.enabled }}
+        - name: world
+          persistentVolumeClaim:
+            claimName: {{ include "infinimap.fullname" . }}-world
+        {{- end }}
+        - name: prompt
+          configMap:
+            name: {{ include "infinimap.fullname" . }}-prompt

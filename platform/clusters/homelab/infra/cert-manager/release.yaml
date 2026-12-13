@@ -1,0 +1,51 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  interval: 12h
+  url: oci://quay.io/jetstack/charts/cert-manager
+  ref:
+    tag: v1.21.2
+  # A Helm chart pushed to an OCI registry: take the chart layer as-is.
+  # Without this, source-controller tries to untar it and fails with
+  # "requires gzip-compressed body".
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: cert-manager
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled
+  values:
+    crds:
+      enabled: true
+      # Deleting the release must never delete every Certificate in the cluster.
+      keep: true
+    global:
+      leaderElection:
+        namespace: cert-manager
+    # DMZ-cluster can't send DNS (53) to the internet, only 80/443. The DNS-01
+    # propagation check therefore asks public resolvers over DoH (443).
+    dns01RecursiveNameserversOnly: true
+    dns01RecursiveNameservers: "https://1.1.1.1/dns-query,https://1.0.0.1/dns-query"
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi

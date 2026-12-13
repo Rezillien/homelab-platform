@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "gps-tracker-mosquitto.fullname" . }}-config
+  labels:
+    {{- include "gps-tracker-mosquitto.labels" . | nindent 4 }}
+data:
+  # Mirrors mosquitto/mosquitto.conf and mosquitto/mosquitto.prod.conf from
+  # the repo root, switched by auth.allowAnonymous.
+  mosquitto.conf: |
+    listener 1883
+    allow_anonymous {{ .Values.auth.allowAnonymous }}
+    {{- if not .Values.auth.allowAnonymous }}
+    password_file /etc/mosquitto/passwd
+    {{- end }}
+    persistence {{ .Values.persistence.enabled }}
+    log_dest stdout

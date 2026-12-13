@@ -1,0 +1,72 @@
+image:
+  # Built by CI from agentview/Dockerfile (build-agentview). Required: the
+  # source-addressed tag from scripts/pins.sh. Quote it.
+  repository: ghcr.io/rezillien/homelab-platform/agentview
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# The registry is private: the gitlab-registry Secret in the namespace
+# (scripts/gen-registry-pull-secret.sh agentview).
+imagePullSecrets:
+  - name: gitlab-registry
+
+# The only policy the server serves (D3); any other gets Ignored.
+policyName: agent-default
+# Client tokens must be minted for this audience (D2).
+audience: agentview
+
+# The agent's identity. The ServiceAccount has no RBAC at all; its tokens
+# are bound to the Secret (no data): delete the Secret, every token dies.
+client:
+  serviceAccount: agentview-client
+  bindingSecret: agentview-client-binding
+
+# Layer 2, the filter: the spec of the AgentViewPolicy `policyName`, minus
+# `subject` (always the client above). Empty: no policy, every call is
+# refused with policy_unavailable. Fields: docs/agentview.md, "API".
+policy: {}
+
+# Layer 1, the ceiling: what the operator's ServiceAccount may read. The
+# verbs are fixed in templates/rbac.yaml (get and list only); values only
+# choose resources and namespaces. Keep them in step with `policy`: the
+# policy's PolicyWithinRBAC condition says when they aren't.
+rbac:
+  # get/list on namespacedResources, one RoleBinding per namespace.
+  namespaces: []
+  namespacedResources: []
+  #  - apiGroups: [""]
+  #    resources: [pods, services]
+  # get/list cluster-wide (ClusterRoleBinding).
+  clusterResources: []
+  # get pods/log, one RoleBinding per namespace.
+  logsNamespaces: []
+
+service:
+  port: 8080
+
+# LAN-only (D9): the chart allows exactly the websecure entrypoint.
+ingress:
+  enabled: true
+  className: traefik
+  entrypoints: websecure
+  host: ""
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# It caches only AgentViewPolicy objects; workload reads are uncached (D8).
+resources:
+  requests:
+    cpu: 20m
+    memory: 48Mi
+  limits:
+    memory: 128Mi

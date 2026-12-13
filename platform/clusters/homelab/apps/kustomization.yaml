@@ -1,0 +1,15 @@
+# One line per app directory under apps/.
+# files joins once its disk is added (runbook notes-and-files.md
+# step 1), together with infra/storage.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - notes
+  - gps-tracker
+  - whoami
+  - edge-tunnel
+  - portfolio-dev
+  - monitoring
+  - ai
+  - infinimap
+  - agentview

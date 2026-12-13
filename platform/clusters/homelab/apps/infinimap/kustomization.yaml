@@ -1,0 +1,10 @@
+# Infinimap: the namespace and its policies are in
+# infra/namespaces/infinimap.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - infinimap.yaml
+  # The image pull Secret (scripts/gen-registry-pull-secret.sh infinimap).
+  # Until it's generated this build fails, so the MR can't go green (and
+  # get merged) without it.
+  - gitlab-registry.secret.example.yaml

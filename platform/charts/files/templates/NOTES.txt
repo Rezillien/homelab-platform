@@ -1,0 +1,7 @@
+Samba is deployed as {{ include "files.fullname" . }} in {{ .Release.Namespace }}.
+
+Connect from HOME as user {{ .Values.user.name }}:
+  Windows:      \\files.home.example.com\{{ .Values.share.name }}
+  macOS/Linux:  smb://files.home.example.com/{{ .Values.share.name }}
+
+Check the claim bound to the files PV: kubectl -n {{ .Release.Namespace }} get pvc {{ include "files.fullname" . }}-data

@@ -1,0 +1,348 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: agentviewpolicies.agentview.homelab.dev
+spec:
+  group: agentview.homelab.dev
+  names:
+    kind: AgentViewPolicy
+    listKind: AgentViewPolicyList
+    plural: agentviewpolicies
+    shortNames:
+    - avp
+    singular: agentviewpolicy
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.subject.name
+      name: Subject
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="PolicyWithinRBAC")].status
+      name: Within RBAC
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          AgentViewPolicy is the agent's view of the cluster. Only the one named
+          by the server's -policy flag (agent-default) is served.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              AgentViewPolicySpec is what the agent may see. Deny by default: anything
+              not named here is hidden.
+            properties:
+              clusterResources:
+                description: ClusterResources are the cluster-scoped kinds the caller
+                  may read.
+                items:
+                  description: ResourceSet is a list of kinds in one API group.
+                  properties:
+                    group:
+                      description: Group is the API group; empty for the core group
+                        (Pod, Service…).
+                      maxLength: 253
+                      type: string
+                    kinds:
+                      description: 'Kinds as written in the objects: Pod, Deployment,
+                        HelmRelease.'
+                      items:
+                        maxLength: 63
+                        pattern: ^[A-Z][A-Za-z0-9]*$
+                        type: string
+                      maxItems: 32
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: set
+                  required:
+                  - group
+                  - kinds
+                  type: object
+                  x-kubernetes-validations:
+                  - message: the Secret kind can never be allowed
+                    rule: '!(size(self.group) == 0 && self.kinds.exists(k, k == ''Secret''))'
+                maxItems: 16
+                type: array
+                x-kubernetes-list-type: atomic
+              expose:
+                description: Expose adds scalar fields to a kind's built-in safe view.
+                items:
+                  description: |-
+                    ExposeRule adds fields to one kind's safe view. Each path must end at a
+                    scalar (string, number, bool): AgentView drops anything else at response
+                    time, so a path to a parent can't pull in the fields under it.
+                  properties:
+                    group:
+                      maxLength: 253
+                      type: string
+                    kind:
+                      maxLength: 63
+                      pattern: ^[A-Z][A-Za-z0-9]*$
+                      type: string
+                    paths:
+                      description: Dotted paths without wildcards, e.g. spec.interval.
+                      items:
+                        maxLength: 128
+                        pattern: ^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)*$
+                        type: string
+                      maxItems: 16
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: set
+                  required:
+                  - group
+                  - kind
+                  - paths
+                  type: object
+                  x-kubernetes-validations:
+                  - message: expose paths may not touch annotations or env
+                    rule: self.paths.all(p, !p.startsWith('metadata.annotations')
+                      && !p.split('.').exists(s, s == 'env' || s == 'envFrom'))
+                maxItems: 32
+                type: array
+                x-kubernetes-list-type: atomic
+              labelSelector:
+                description: |-
+                  LabelSelector narrows every namespaced object further. Empty or
+                  missing: every object of an allowed kind.
+                properties:
+                  matchExpressions:
+                    description: matchExpressions is a list of label selector requirements.
+                      The requirements are ANDed.
+                    items:
+                      description: |-
+                        A label selector requirement is a selector that contains values, a key, and an operator that
+                        relates the key and values.
+                      properties:
+                        key:
+                          description: key is the label key that the selector applies
+                            to.
+                          type: string
+                        operator:
+                          description: |-
+                            operator represents a key's relationship to a set of values.
+                            Valid operators are In, NotIn, Exists and DoesNotExist.
+                          type: string
+                        values:
+                          description: |-
+                            values is an array of string values. If the operator is In or NotIn,
+                            the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                            the values array must be empty. This array is replaced during a strategic
+                            merge patch.
+                          items:
+                            type: string
+                          type: array
+                          x-kubernetes-list-type: atomic
+                      required:
+                      - key
+                      - operator
+                      type: object
+                    type: array
+                    x-kubernetes-list-type: atomic
+                  matchLabels:
+                    additionalProperties:
+                      type: string
+                    description: |-
+                      matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                      map is equivalent to an element of matchExpressions, whose key field is "key", the
+                      operator is "In", and the values array contains only "value". The requirements are ANDed.
+                    type: object
+                type: object
+                x-kubernetes-map-type: atomic
+              logs:
+                description: 'Logs grants pod logs. Missing: no logs at all.'
+                properties:
+                  maxBytes:
+                    default: 65536
+                    format: int32
+                    maximum: 262144
+                    minimum: 1024
+                    type: integer
+                  maxLines:
+                    default: 200
+                    format: int32
+                    maximum: 500
+                    minimum: 1
+                    type: integer
+                  namespaces:
+                    items:
+                      maxLength: 63
+                      type: string
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                required:
+                - namespaces
+                type: object
+              namespaces:
+                description: Namespaces the namespaced kinds in Resources are visible
+                  in.
+                items:
+                  maxLength: 63
+                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                  type: string
+                maxItems: 64
+                minItems: 1
+                type: array
+                x-kubernetes-list-type: set
+              resources:
+                description: |-
+                  Resources are the namespaced kinds the caller may read, in every
+                  namespace of Namespaces.
+                items:
+                  description: ResourceSet is a list of kinds in one API group.
+                  properties:
+                    group:
+                      description: Group is the API group; empty for the core group
+                        (Pod, Service…).
+                      maxLength: 253
+                      type: string
+                    kinds:
+                      description: 'Kinds as written in the objects: Pod, Deployment,
+                        HelmRelease.'
+                      items:
+                        maxLength: 63
+                        pattern: ^[A-Z][A-Za-z0-9]*$
+                        type: string
+                      maxItems: 32
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: set
+                  required:
+                  - group
+                  - kinds
+                  type: object
+                  x-kubernetes-validations:
+                  - message: the Secret kind can never be allowed
+                    rule: '!(size(self.group) == 0 && self.kinds.exists(k, k == ''Secret''))'
+                maxItems: 32
+                type: array
+                x-kubernetes-list-type: atomic
+              subject:
+                description: |-
+                  Subject is the one caller this policy serves: a ServiceAccount whose
+                  token AgentView verifies with TokenReview.
+                properties:
+                  name:
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                  namespace:
+                    maxLength: 63
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                - namespace
+                type: object
+            required:
+            - namespaces
+            - subject
+            type: object
+            x-kubernetes-validations:
+            - message: logs.namespaces must be a subset of namespaces
+              rule: '!has(self.logs) || self.logs.namespaces.all(n, n in self.namespaces)'
+          status:
+            description: |-
+              AgentViewPolicyStatus is written by the reconciler. Nothing
+              reads it to make an access decision.
+            properties:
+              conditions:
+                description: Ready, PolicyWithinRBAC (on the served policy), Ignored
+                  (on any other).
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              observedGeneration:
+                format: int64
+                type: integer
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

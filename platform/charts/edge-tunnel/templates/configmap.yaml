@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels:
+    {{- include "edge-tunnel.labels" . | nindent 4 }}
+data:
+  config: |
+    WGConfig = /etc/wireproxy/wg.conf
+    {{- range .Values.forwards }}
+
+    [TCPServerTunnel]
+    ListenPort = {{ .listenPort }}
+    Target = {{ .target }}
+    {{- end }}

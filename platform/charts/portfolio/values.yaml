@@ -1,0 +1,47 @@
+image:
+  # Built by CI from portfolio/Dockerfile (build-portfolio). Required: a CI
+  # tag, <short sha> or <yyyymmdd>-<short sha>. Quote it. Tags are never
+  # rebuilt, so IfNotPresent is safe.
+  repository: registry.example.com/portfolio
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# The registry is private: a kubernetes.io/dockerconfigjson Secret from a
+# read_registry deploy token. See this chart's README.
+imagePullSecrets:
+  - name: gitlab-registry
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  port: 80
+
+# LAN-only by default: *.home.example.com resolves to the LAN
+# Traefik, which serves the wildcard certificate.
+ingress:
+  enabled: true
+  host: portfolio.home.example.com
+  ingressClassName: traefik
+  annotations: {}
+
+# Restricted Pod Security (the dev namespace enforces it). Matches the edge
+# quadlet: uid 101 (nginx-unprivileged), read-only root, /tmp writable.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  runAsGroup: 101
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    memory: 128Mi

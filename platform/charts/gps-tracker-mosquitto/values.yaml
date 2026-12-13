@@ -1,0 +1,61 @@
+replicaCount: 1
+
+image:
+  repository: eclipse-mosquitto
+  tag: "2"
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+auth:
+  # Matches mosquitto/mosquitto.conf's default (anonymous, LAN-only) — task
+  # 020 deploys the app LAN-only, no public exposure yet. Flip to false
+  # (mirroring mosquitto/mosquitto.prod.conf) before this broker is ever
+  # reachable beyond the home LAN/venue network.
+  allowAnonymous: true
+  # Pre-existing Secret with a `passwd` key holding a mosquitto passwd-file
+  # (e.g. `mosquitto_passwd -c passwd <user>`, then
+  # `kubectl create secret generic <name> --from-file=passwd`). Required
+  # when allowAnonymous is false.
+  existingPasswdSecret: ""
+
+persistence:
+  # mosquitto/mosquitto.conf sets `persistence false` — the broker itself
+  # holds no durable state today, so no PVC by default. Flip on only if
+  # persistent sessions/retained messages are actually needed later.
+  # The node's AppArmor profile (see the Deployment) denies /mosquitto/data,
+  # so turning this on also needs the data path changed.
+  enabled: false
+  storageClassName: ""
+  size: 1Gi
+  accessMode: ReadWriteOnce
+
+service:
+  port: 1883
+
+# A second Service for trackers on the LAN: type LoadBalancer, which k3s's
+# ServiceLB serves on every node's IP at this port. Off by default; the
+# in-cluster Service above is what the server uses.
+lanService:
+  enabled: false
+  port: 1883
+
+# Restricted Pod Security: the gps-tracker namespace enforces it.
+# uid/gid 1883: the image's mosquitto user; as non-root its entrypoint skips the chown.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1883
+  runAsGroup: 1883
+  fsGroup: 1883
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

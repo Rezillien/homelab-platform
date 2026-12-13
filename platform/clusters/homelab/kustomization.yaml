@@ -1,0 +1,11 @@
+# What the root flux-system Kustomization applies (path ./platform/clusters/homelab).
+# Listed explicitly so infra/, apps/ and ci/ are applied only through their own
+# Flux Kustomizations (with sops decryption and ordering), never directly.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - flux-system
+  - infra.yaml
+  - infra-config.yaml
+  - apps.yaml
+  - ci.yaml

@@ -1,0 +1,113 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gps-tracker-server.fullname" . }}
+  labels:
+    {{- include "gps-tracker-server.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # ReadWriteOnce PVC (SQLite files) — same Recreate reasoning as
+  # charts/gps-tracker-postgres.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "gps-tracker-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "gps-tracker-server.selectorLabels" . | nindent 8 }}
+    spec:
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: gps-tracker-server
+          image: "{{ .Values.image.repository }}:{{ required "image.tag is required: a CI tag (<short sha> or <yyyymmdd>-<short sha>)" .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.config.port }}
+          env:
+            - name: PORT
+              value: {{ .Values.config.port | quote }}
+            - name: MQTT_BROKER_URL
+              value: {{ .Values.config.mqttBrokerURL | quote }}
+            - name: HISTORY_DB_PATH
+              value: {{ .Values.config.historyDbPath | quote }}
+            - name: GAME_DB_PATH
+              value: {{ .Values.config.gameDbPath | quote }}
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gps-tracker-server.secretName" . }}
+                  key: {{ .Values.auth.existingSecretAdminPasswordKey }}
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gps-tracker-server.secretName" . }}
+                  key: {{ .Values.auth.existingSecretSessionSecretKey }}
+            - name: MQTT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gps-tracker-server.secretName" . }}
+                  key: mqtt-username
+            - name: MQTT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gps-tracker-server.secretName" . }}
+                  key: mqtt-password
+            - name: INGEST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gps-tracker-server.secretName" . }}
+                  key: ingest-token
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          # The server listens only after opening the history database, and
+          # a one-off migration there can take minutes on a large file (task
+          # 115: about 90 s per 2 million positions on a Pi 5). Liveness
+          # waits for this probe, so the migration isn't killed and rolled
+          # back on every start.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "gps-tracker-server.fullname" . }}-data
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

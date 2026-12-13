@@ -1,0 +1,8 @@
+# cert-manager: Let's Encrypt certificates via Cloudflare DNS-01.
+# Issuers and certificates live in ../../infra-config (they need these CRDs).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - cloudflare-api-token.secret.example.yaml
+  - release.yaml

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: files
+description: >
+  Samba share for personal files on the dedicated files disk of worker-1
+  (static local PV from platform/clusters/homelab/infra/storage). LAN-only through
+  ServiceLB on tcp/445.
+type: application
+version: 0.1.0
+appVersion: "4.23.10"

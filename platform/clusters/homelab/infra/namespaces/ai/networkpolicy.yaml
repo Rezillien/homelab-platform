@@ -1,0 +1,76 @@
+# Allows on top of baseline's default deny:
+#
+#   pods labelled homelab/llm-client=true (this namespace) -> llama-server :8080
+#   infinimap (namespace infinimap, same label) -> llama-server :8080
+#   llama-server (its init container)  -> any public address :443  (Hugging Face)
+#   Traefik     -> llm-demo :8080
+#   llm-demo    -> llama-server :8080
+#
+# A client opts in with the label; outside this namespace only Infinimap
+# (public, in its own namespace) reaches the model server, and the model
+# server reaches nothing on the LAN or in the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: llama-server
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: llama-server
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              homelab/llm-client: "true"
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: infinimap
+          podSelector:
+            matchLabels:
+              homelab/llm-client: "true"
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: llm-demo
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: llm-demo
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: llama-server
+      ports:
+        - protocol: TCP
+          port: 8080

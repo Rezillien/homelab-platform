@@ -1,0 +1,39 @@
+replicaCount: 1
+
+image:
+  repository: postgres
+  tag: "16"
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+auth:
+  username: gps_tracker
+  database: gps_tracker
+  # Plaintext here is a stopgap for local/LAN-only bring-up, matching the
+  # pattern charts/claude-agent uses for its git deploy key: pass with
+  # `--set auth.password=...`, never commit a real value into values.yaml.
+  # Once a planned change (sops+age) lands, use existingSecret instead.
+  password: ""
+  # Pre-existing Secret name to source the password from instead of the
+  # field above. Must contain the key named by existingSecretPasswordKey.
+  existingSecret: ""
+  existingSecretPasswordKey: "password"
+
+persistence:
+  # "" uses the cluster's default StorageClass (local-path on this k3s
+  # cluster today, per the current infra doc). retargets this at
+  # the TrueNAS-backed `truenas-iscsi` StorageClass once a planned change
+  # land — don't hardcode that here before it actually exists.
+  storageClassName: ""
+  size: 5Gi
+  accessMode: ReadWriteOnce
+
+service:
+  port: 5432
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

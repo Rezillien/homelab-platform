@@ -1,0 +1,31 @@
+# Samba share for personal files from the in-repo chart charts/files/.
+# Assumes the plan's bootstrap: GitRepository "flux-system" in flux-system.
+# The files PV must exist first: Flux applies infra/ (incl. infra/storage)
+# before apps/ via dependsOn.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: files
+  namespace: files
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: ./platform/charts/files
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: flux-system
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  # Revert hand edits to anything the chart owns.
+  driftDetection:
+    mode: enabled
+  values:
+    auth:
+      existingSecret: samba-credentials

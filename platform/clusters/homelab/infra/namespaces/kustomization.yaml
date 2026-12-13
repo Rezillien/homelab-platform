@@ -1,0 +1,18 @@
+# Namespaces, Pod Security labels, default-deny NetworkPolicies, LimitRanges
+# and the dev-agent's read access. Each namespace dir pulls in
+# baseline/ (default deny + DNS + LimitRange) and adds its own allows.
+#
+# Owned elsewhere: dev's Namespace, ServiceAccount and admin binding are in
+# infra/dev-agent; gitlab-runner is in ci/; notes and
+# files bring their own policies in their charts.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - gps-tracker
+  - dev
+  - edge-tunnel
+  - monitoring
+  - monitoring-node
+  - ai
+  - infinimap
+  - agentview

@@ -1,0 +1,93 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: gitlab
+  namespace: gitlab-runner
+spec:
+  interval: 12h
+  url: https://charts.gitlab.io
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: gitlab-runner
+  namespace: gitlab-runner
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: gitlab-runner
+      version: 0.93.0  # runner 19.4.0
+      sourceRef:
+        kind: HelmRepository
+        name: gitlab
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled
+  values:
+    gitlabUrl: https://gitlab.com/
+    # Tags, "run untagged" and protection are set on the runner in GitLab:
+    # with authentication tokens (glrt-) the config can't change them.
+    runners:
+      secret: gitlab-runner-token
+      config: |
+        [[runners]]
+          [runners.kubernetes]
+            namespace = "{{ .Release.Namespace }}"
+            image = "alpine:3.22"
+            poll_timeout = 600
+            # Per job pod. The worker has 6 CPU / 16 GB, shared with notes,
+            # Traefik and gps-tracker; concurrent = 6 caps the total (a pipeline
+            # starts six check/images jobs at once, see .gitlab-ci.yml).
+            cpu_request = "250m"
+            cpu_limit = "2"
+            memory_request = "512Mi"
+            memory_limit = "4Gi"
+            ephemeral_storage_limit = "8Gi"
+            helper_cpu_request = "50m"
+            helper_memory_request = "64Mi"
+            helper_memory_limit = "256Mi"
+            service_cpu_request = "100m"
+            service_memory_request = "128Mi"
+            service_memory_limit = "1Gi"
+            [runners.kubernetes.node_selector]
+              "kubernetes.io/arch" = "amd64"
+            [runners.kubernetes.pod_labels]
+              "homelab/role" = "ci-job"
+    concurrent: 6
+    # Keep the runner registered in GitLab across pod restarts and upgrades.
+    unregisterRunners: false
+    terminationGracePeriodSeconds: 600
+    nodeSelector:
+      kubernetes.io/arch: amd64
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+    serviceAccount:
+      create: true
+    # Namespace-scoped Role only: enough to run job pods here, nothing else.
+    # https://docs.gitlab.com/runner/executors/kubernetes/#configure-runner-api-permissions
+    rbac:
+      create: true
+      clusterWideAccess: false
+      rules:
+        - resources: ["pods"]
+          verbs: ["create", "delete", "get", "list", "watch"]
+        - resources: ["pods/attach", "pods/exec"]
+          verbs: ["create", "delete", "get", "patch"]
+        - resources: ["pods/log"]
+          verbs: ["get", "list"]
+        - resources: ["secrets", "configmaps"]
+          verbs: ["create", "delete", "get", "update"]
+        - resources: ["serviceaccounts"]
+          verbs: ["get"]
+        - resources: ["events"]
+          verbs: ["list", "watch"]

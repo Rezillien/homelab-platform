@@ -1,0 +1,17 @@
+# Kube access for the AI agent on the `dev-box` dev Pi: the
+# `dev` Namespace, the dev-agent ServiceAccount and its token, its own Role
+# in `dev` and read of
+# the cluster's shape. rights.txt lists the result; scripts/check-agent-rbac.py
+# keeps the two in step. Read access to app namespaces is
+# added per namespace in ../namespaces, and so are dev's
+# NetworkPolicies and LimitRange.
+#
+# Applied by Flux as part of `infra`. These objects were first applied by
+# hand on 2026-10-20; Flux adopts them on the first reconcile.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - dev-agent-token.secret.example.yaml
+  - rbac.yaml

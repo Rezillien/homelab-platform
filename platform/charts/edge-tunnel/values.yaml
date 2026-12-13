@@ -1,0 +1,51 @@
+# The public on/off switch: 0 means no tunnel, so no path in from the internet.
+# Never above 1: two clients with the
+# same WireGuard key would fight over the peer.
+replicaCount: 0
+
+image:
+  repository: ghcr.io/windtf/wireproxy
+  # v1.1.3 (commit 31a9a34). Upstream's image tags are commit SHAs, so this pins
+  # the digest. Since v1.0.8 it applies landlock to all threads, which needs
+  # signals inside the container: see "AppArmor: let containers signal their
+  # own threads" in the runbook.
+  digest: sha256:24db66eec033a080d62ff2e39f8df36c215696053114d97e683873cbc18b7537
+  pullPolicy: IfNotPresent
+
+# Secret with a `wg.conf` key: the client's [Interface] and [Peer], written by
+# edge-infra/scripts/gen-wireguard-keys.sh. Only read when replicaCount is 1.
+wireguardSecret: wireguard
+
+# The edge can reach these ports on 10.99.0.2 and nothing else. Each target must
+# be IP:port: wireproxy resolves names through the tunnel, not cluster DNS.
+#   - listenPort: 80
+#     target: 10.43.0.1:8001
+forwards: []
+
+# Meets the restricted Pod Security profile. uid 65532: the distroless image's
+# nonroot user. WireGuard runs in userspace, so it needs no capabilities.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# wireproxy's health endpoint (-i). It opens only after WireGuard has started,
+# so the liveness probe catches a hung startup without depending on the edge.
+healthPort: 9080
+
+# The CPU limit stops a hung process from taking a whole core.
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi

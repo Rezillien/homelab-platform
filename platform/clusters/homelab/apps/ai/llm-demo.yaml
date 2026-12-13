@@ -1,0 +1,32 @@
+# The structured-output demo, from the in-repo chart
+# charts/llm-demo/, at https://llm-demo.home.example.com (LAN-only). To
+# show a new build, change image.tag in an MR. Pulls with the
+# gitlab-registry Secret (gitlab-registry.secret.yaml here).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: llm-demo
+  namespace: ai
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: ./platform/charts/llm-demo
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: flux-system
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled
+  values:
+    image:
+      # Source-addressed (scripts/pins.sh): an MR that changes the app
+      # moves this with `scripts/pins.sh update`, and merging deploys it.
+      tag: "src-89a8a283b5e4"

@@ -1,0 +1,77 @@
+# LAN-only is a property of the cluster, not of DNS.
+#
+#
+# Allows HOME only. Traefik returns 403 to anything else on web and websecure.
+# The HelmChartConfig below refers to this Middleware, so they stay together:
+# if it's missing, every route on those entrypoints breaks.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: lan-only
+  namespace: kube-system
+spec:
+  ipAllowList:
+    sourceRange:
+      - 10.20.88.0/24
+---
+# Merged by k3s over its bundled Traefik chart values.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    # Traefik tolerates the control-plane taint. With externalTrafficPolicy
+    # Local only its own node answers, and LAN DNS points at worker-1.
+    nodeSelector:
+      kubernetes.io/hostname: worker-1
+    service:
+      spec:
+        # Keeps the client address, which lan-only depends on.
+        externalTrafficPolicy: Local
+    ports:
+      web:
+        asDefault: true
+        http:
+          middlewares:
+            - kube-system-lan-only@kubernetescrd
+      websecure:
+        asDefault: true
+        http:
+          middlewares:
+            - kube-system-lan-only@kubernetescrd
+      # For the tunnel. Not on the LoadBalancer and not a default:
+      # a route gets here only with the annotation
+      # traefik.ingress.kubernetes.io/router.entrypoints: public
+      public:
+        port: 8001
+        exposedPort: 8001
+        protocol: TCP
+        expose:
+          default: false
+        # Only the tunnel reaches this entrypoint, and the edge sets the client's
+        # address. The pod's IP isn't fixed, so this is k3s's whole pod CIDR.
+        forwardedHeaders:
+          trustedIPs:
+            - 10.42.0.0/16
+---
+# The only way to reach the public entrypoint. the plan's tunnel targets this
+# by IP (it can't use cluster DNS), so the IP is pinned: see
+# apps/edge-tunnel/helmrelease.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: traefik-public
+  namespace: kube-system
+spec:
+  type: ClusterIP
+  clusterIP: 10.43.180.141
+  selector:
+    app.kubernetes.io/name: traefik
+    app.kubernetes.io/instance: traefik-kube-system
+  ports:
+    - name: public
+      port: 8001
+      targetPort: public
+      protocol: TCP
